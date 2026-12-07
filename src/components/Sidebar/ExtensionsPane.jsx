@@ -82,9 +82,8 @@ export default function ExtensionsPane({ onOpenExtension }) {
 
   const handleInstallVSIX = async () => {
     try {
-      const filePaths = await api.dialog.openFile();
-      if (filePaths && filePaths.length > 0) {
-        const vsixPath = filePaths[0];
+      const vsixPath = await api.dialog.openFile();
+      if (vsixPath) {
         if (!vsixPath.endsWith('.vsix') && !vsixPath.endsWith('.zip')) {
           setError('Please select a valid .vsix file.');
           return;

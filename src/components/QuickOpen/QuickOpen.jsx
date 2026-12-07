@@ -68,20 +68,35 @@ export default function QuickOpen({ isOpen, projectRoot, fileTree, onOpen, onClo
     return flattenTree(fileTree, projectRoot)
   }, [fileTree, projectRoot])
 
-  // Filter files by query
+  // Filter files by query (substring first, then fuzzy)
   useEffect(() => {
     if (!query.trim()) {
       setResults(allFiles.slice(0, 50))
       setSelectedIdx(0)
       return
     }
-    const q = query.toLowerCase()
-    const filtered = allFiles
-      .filter(f => f.name.toLowerCase().includes(q) || f.path.toLowerCase().includes(q))
-      .slice(0, 50)
-    setResults(filtered)
+    const q = query.toLowerCase().trim()
+    const scored = []
+    for (const f of allFiles) {
+      const name = f.name.toLowerCase()
+      const rel = (projectRoot ? relativePath(projectRoot, f.path) : f.path).toLowerCase()
+
+      let score
+      if (name === q) score = 0
+      else if (name.startsWith(q)) score = 1
+      else if (name.includes(q)) score = 2
+      else if (rel.includes(q)) score = 3
+      else {
+        const fuzzy = fuzzyMatch(`${f.name} ${rel}`, q)
+        if (!fuzzy.match) continue
+        score = 10 + fuzzy.score
+      }
+      scored.push({ file: f, score })
+    }
+    scored.sort((a, b) => a.score - b.score || a.file.name.length - b.file.name.length)
+    setResults(scored.slice(0, 50).map(s => s.file))
     setSelectedIdx(0)
-  }, [query, allFiles])
+  }, [query, allFiles, projectRoot])
 
   // Focus input when opened
   useEffect(() => {

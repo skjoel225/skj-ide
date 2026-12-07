@@ -119,7 +119,7 @@
 }
 
 .chat-message-user .chat-message-content {
-  background-color: rgba(255, 255, 255, 0.1);
+  background-color: var(--bg-hover);
   color: var(--text-primary);
   padding: 10px 14px;
   border-radius: 14px;

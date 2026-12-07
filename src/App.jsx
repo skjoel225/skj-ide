@@ -8,18 +8,25 @@ import ExtensionDetailsPane from './components/Editor/ExtensionDetailsPane'
 import TerminalTabs from './components/Terminal/TerminalTabs'
 import ActivityBar from './components/ActivityBar/ActivityBar'
 import SearchPane from './components/Sidebar/SearchPane'
+import SourceControlPane from './components/Sidebar/SourceControlPane'
 import ExtensionsPane from './components/Sidebar/ExtensionsPane'
 import StatusBar from './components/StatusBar/StatusBar'
 import QuickOpen from './components/QuickOpen/QuickOpen'
 import AgentTabsView from './components/AIOperation/AgentTabsView'
 import MigrationModal from './components/Migration/MigrationModal'
-import MigrationSettings from './components/Settings/MigrationSettings'
 import CollaborationModal from './components/Collaboration/CollaborationModal'
 import PermissionsModal from './components/Collaboration/PermissionsModal'
 import UpdateNotification from './components/Updater/UpdateNotification'
+import CommandPalette from './components/CommandPalette/CommandPalette'
+import SettingsModal from './components/Settings/SettingsModal'
+import TasksModal from './components/Tasks/TasksModal'
+import DebugPane from './components/Debug/DebugPane'
 import { fileService } from './services/fileService'
 import { projectService } from './services/projectService'
 import { collaborationService } from './services/collaborationService'
+import { commandService } from './services/commandService'
+import { settingsService } from './services/settingsService'
+import { editorService } from './services/editorService'
 import { detectLanguage } from './utils/languageDetector'
 import { basename, dirname, joinPath, validateFilename } from './utils/pathUtils'
 import './App.css'
@@ -29,6 +36,7 @@ const api = window.electronAPI
 export default function App() {
   // ─── Project State ──────────────────────────────────────────────
   const [projectRoot, setProjectRoot] = useState(null)
+  const [workspaceFolders, setWorkspaceFolders] = useState([])
   const [projectName, setProjectName] = useState('')
   const [fileTree, setFileTree] = useState([])
   const [recentProjects, setRecentProjects] = useState([])
@@ -38,6 +46,7 @@ export default function App() {
   const [tabs, setTabs] = useState([])
   const [activeTab, setActiveTab] = useState(null)
   const [cursorPosition, setCursorPosition] = useState(null)
+  const [pendingReveal, setPendingReveal] = useState(null)
 
   // ─── UI State ───────────────────────────────────────────────────
   const [selectedPath, setSelectedPath] = useState(null)
@@ -51,12 +60,35 @@ export default function App() {
   const [showRightSidebar, setShowRightSidebar] = useState(true)
   const [showMigrationModal, setShowMigrationModal] = useState(true)
   const [showSettings, setShowSettings] = useState(false)
-  const [autoSave, setAutoSave] = useState(false)
+  const [isCommandPaletteVisible, setIsCommandPaletteVisible] = useState(false)
+  const [settings, setSettings] = useState(() => settingsService.getAll())
+  const [problems, setProblems] = useState([])
+  const [isZenMode, setIsZenMode] = useState(false)
+  const [splitEnabled, setSplitEnabled] = useState(false)
+  const [secondaryTab, setSecondaryTab] = useState(null)
+
+  // ─── Debugger State ─────────────────────────────────────────────
+  const [debugStatus, setDebugStatus] = useState('idle') // idle | running | paused
+  const [debugCallFrames, setDebugCallFrames] = useState([])
+  const [debugPausedReason, setDebugPausedReason] = useState('')
+  const [debugOutput, setDebugOutput] = useState([])
+  const [debugConfigs, setDebugConfigs] = useState([])
+  const [debugConfigName, setDebugConfigName] = useState('')
+  const [debugConfigError, setDebugConfigError] = useState('')
+  const [breakpoints, setBreakpoints] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('skj.breakpoints') || '{}')
+    } catch {
+      return {}
+    }
+  })
+  const [showTasks, setShowTasks] = useState(false)
+  const autoSave = settings.autoSave
+  const theme = settings.theme
   const [isOnline, setIsOnline] = useState(navigator.onLine)
   const [chatWidth, setChatWidth] = useState(400)
   const [isDraggingChat, setIsDraggingChat] = useState(false)
   const [isChatOpen, setIsChatOpen] = useState(true)
-  const [theme, setTheme] = useState(() => localStorage.getItem('skj.theme') || 'dark')
   
   // ─── Collaboration State ─────────────────────────────────────────
   const [collabModal, setCollabModal] = useState(null) // { type: 'create-prompt' | 'join', code?: string }
@@ -82,9 +114,172 @@ export default function App() {
     }
   }, [])
 
+  useEffect(() => settingsService.onChange(setSettings), [])
+
+  // Monaco diagnostics (Problems panel).
+  useEffect(() => {
+    const handler = (e) => setProblems(e.detail || [])
+    window.addEventListener('skj:markers', handler)
+    return () => window.removeEventListener('skj:markers', handler)
+  }, [])
+
+  // ─── Debugger: launch configurations ────────────────────────────
+  useEffect(() => {
+    if (!projectRoot || !window.electronAPI?.debug?.getConfigs) {
+      setDebugConfigs([])
+      setDebugConfigError('')
+      return
+    }
+    let cancelled = false
+    window.electronAPI.debug.getConfigs(projectRoot).then((res) => {
+      if (cancelled) return
+      const configs = res?.configurations || []
+      setDebugConfigs(configs)
+      setDebugConfigError(res?.error || '')
+      setDebugConfigName(prev => (configs.some(c => c.name === prev) ? prev : configs[0]?.name || ''))
+    })
+    return () => { cancelled = true }
+  }, [projectRoot])
+
+  // ─── Debugger: session events ───────────────────────────────────
+  useEffect(() => {
+    if (!window.electronAPI?.debug?.onEvent) return
+    const handleEvent = (event) => {
+      if (!event || !event.type) return
+      switch (event.type) {
+        case 'started':
+          setDebugStatus('running')
+          setDebugOutput(prev => [...prev, { level: 'system', text: event.pid ? `Debugger started (pid ${event.pid}).` : 'Debugger attached.' }])
+          break
+        case 'paused':
+          setDebugStatus('paused')
+          setDebugPausedReason(event.reason || '')
+          setDebugCallFrames(event.callFrames || [])
+          break
+        case 'resumed':
+          setDebugStatus('running')
+          setDebugCallFrames([])
+          setDebugPausedReason('')
+          break
+        case 'output':
+          setDebugOutput(prev => [...prev.slice(-499), { level: event.level || 'log', text: event.text || '' }])
+          break
+        case 'terminated':
+          setDebugStatus('idle')
+          setDebugCallFrames([])
+          setDebugPausedReason('')
+          if (event.error) {
+            setDebugOutput(prev => [...prev.slice(-499), { level: 'error', text: event.error }])
+          }
+          break
+        default:
+          break
+      }
+    }
+    window.electronAPI.debug.onEvent(handleEvent)
+    return () => {
+      window.electronAPI.debug.removeAllListeners?.()
+    }
+  }, [])
+
+  // Persist breakpoints between sessions.
+  useEffect(() => {
+    try {
+      localStorage.setItem('skj.breakpoints', JSON.stringify(breakpoints))
+    } catch {
+      // Ignore quota errors.
+    }
+  }, [breakpoints])
+
+  // Push breakpoint changes to a running debug session.
+  useEffect(() => {
+    if (debugStatus === 'idle' || !window.electronAPI?.debug?.setBreakpoints) return
+    for (const [filePath, lines] of Object.entries(breakpoints)) {
+      window.electronAPI.debug.setBreakpoints(filePath, lines).catch(() => {})
+    }
+  }, [breakpoints, debugStatus])
+
+  const debugToggleBreakpoint = useCallback((filePath, line) => {
+    if (!filePath || !line) return
+    setBreakpoints(prev => {
+      const current = prev[filePath] || []
+      const next = current.includes(line)
+        ? current.filter(l => l !== line)
+        : [...current, line].sort((a, b) => a - b)
+      const copy = { ...prev }
+      if (next.length) copy[filePath] = next
+      else delete copy[filePath]
+      return copy
+    })
+  }, [])
+
+  const debugRemoveBreakpoint = useCallback((filePath, line) => {
+    setBreakpoints(prev => {
+      const next = (prev[filePath] || []).filter(l => l !== line)
+      const copy = { ...prev }
+      if (next.length) copy[filePath] = next
+      else delete copy[filePath]
+      return copy
+    })
+  }, [])
+
+  const debugStart = useCallback(async () => {
+    if (!window.electronAPI?.debug) return
+    if (!projectRoot) {
+      showError('Open a folder before starting the debugger.')
+      return
+    }
+    const config = debugConfigs.find(c => c.name === debugConfigName)
+    if (!config) {
+      showError('No launch configuration. Add one to .vscode/launch.json.')
+      return
+    }
+    setDebugOutput([])
+    // Register stored breakpoints before the session starts so they are armed
+    // for the very first script.
+    for (const [filePath, lines] of Object.entries(breakpoints)) {
+      try {
+        await window.electronAPI.debug.setBreakpoints(filePath, lines)
+      } catch {
+        // Ignore individual failures.
+      }
+    }
+    const result = await window.electronAPI.debug.start({ cwd: projectRoot, config })
+    if (!result?.success) {
+      setDebugStatus('idle')
+      setDebugOutput(prev => [...prev, { level: 'error', text: result?.error || 'Failed to start the debugger.' }])
+    }
+  }, [projectRoot, debugConfigs, debugConfigName, breakpoints])
+
+  const debugStop = useCallback(async () => {
+    try {
+      await window.electronAPI?.debug?.stop()
+    } catch {
+      // Ignore
+    }
+    setDebugStatus('idle')
+    setDebugCallFrames([])
+    setDebugPausedReason('')
+  }, [])
+
+  const debugResume = useCallback(() => window.electronAPI?.debug?.resume(), [])
+  const debugPause = useCallback(() => window.electronAPI?.debug?.pause(), [])
+  const debugStepOver = useCallback(() => window.electronAPI?.debug?.stepOver(), [])
+  const debugStepInto = useCallback(() => window.electronAPI?.debug?.stepInto(), [])
+  const debugStepOut = useCallback(() => window.electronAPI?.debug?.stepOut(), [])
+
+  const debugEvaluate = useCallback(async (expression, callFrameId) => {
+    if (!window.electronAPI?.debug?.evaluate) return
+    setDebugOutput(prev => [...prev.slice(-499), { level: 'input', text: `› ${expression}` }])
+    const result = await window.electronAPI.debug.evaluate(expression, callFrameId)
+    setDebugOutput(prev => [...prev.slice(-499), {
+      level: result?.success ? 'log' : 'error',
+      text: result?.success ? String(result.value) : String(result?.value || 'Evaluation failed'),
+    }])
+  }, [])
+
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme === 'dark' ? '' : theme)
-    localStorage.setItem('skj.theme', theme)
   }, [theme])
 
   useEffect(() => {
@@ -105,7 +300,13 @@ export default function App() {
         const session = {
           projectRoot,
           projectName,
-          tabs: tabs.map(t => t.path),
+          workspaceFolders: workspaceFolders.map(f => ({ path: f.path, name: f.name })),
+          // Keep unsaved content so a restart does not lose work (hot exit).
+          tabs: tabs.map(t => ({
+            path: t.path,
+            isDirty: !!t.isDirty,
+            content: t.isDirty ? t.content : undefined,
+          })),
           activeTab
         };
         localStorage.setItem('skj.lastSession', JSON.stringify(session));
@@ -115,7 +316,7 @@ export default function App() {
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [projectRoot, projectName, tabs, activeTab]);
+  }, [projectRoot, projectName, workspaceFolders, tabs, activeTab]);
 
   // ─── Dialog/Modal State ─────────────────────────────────────────
   const [dialog, setDialog] = useState(null) // { type, node, defaultValue, onConfirm }
@@ -136,6 +337,7 @@ export default function App() {
       const pName = basename(folderPath)
       setProjectName(pName)
       setFileTree(tree)
+      setWorkspaceFolders([{ path: folderPath, name: pName, tree }])
       
       // Update recent projects
       setRecentProjects(prev => {
@@ -151,7 +353,22 @@ export default function App() {
     }
   }, [])
 
-  // ─── Session Restore ─────────────────────────────────────────────
+  // ─── Workspace: add a second folder (multi-root) ─────────────────
+  const handleAddFolder = useCallback(async () => {
+    const folderPath = await api.dialog.openFolder()
+    if (!folderPath) return
+    try {
+      const tree = await fileService.readDir(folderPath)
+      const name = basename(folderPath)
+      setWorkspaceFolders(prev => {
+        if (prev.some(f => f.path.toLowerCase() === folderPath.toLowerCase())) return prev
+        return [...prev, { path: folderPath, name, tree }]
+      })
+      await fileService.watchDir(folderPath)
+    } catch (err) {
+      showError(`Cannot add folder: ${err.message}`)
+    }
+  }, [])
   useEffect(() => {
     const savedRecents = localStorage.getItem('skj.recentProjects')
     if (savedRecents) {
@@ -165,17 +382,39 @@ export default function App() {
           const session = JSON.parse(savedSession);
           if (session.projectRoot) {
             await handleOpenFolder(session.projectRoot);
+            if (Array.isArray(session.workspaceFolders)) {
+              for (const folder of session.workspaceFolders) {
+                if (!folder?.path || folder.path.toLowerCase() === String(session.projectRoot).toLowerCase()) continue;
+                try {
+                  const tree = await fileService.readDir(folder.path);
+                  setWorkspaceFolders(prev =>
+                    prev.some(f => f.path.toLowerCase() === folder.path.toLowerCase())
+                      ? prev
+                      : [...prev, { path: folder.path, name: folder.name || basename(folder.path), tree }]
+                  );
+                } catch {
+                  // Folder was moved or deleted; ignore it.
+                }
+              }
+            }
             if (session.tabs && session.tabs.length > 0) {
               const restoredTabs = [];
-              for (const path of session.tabs) {
+              for (const item of session.tabs) {
                 try {
-                  const { content } = await fileService.readFile(path);
+                  const path = typeof item === 'string' ? item : item.path;
+                  const { content, encoding, eol } = await fileService.readFile(path);
+                  const hotContent =
+                    item && typeof item === 'object' && item.isDirty && typeof item.content === 'string'
+                      ? item.content
+                      : null;
                   restoredTabs.push({
                     path,
                     type: 'file',
-                    content,
+                    content: hotContent ?? content,
                     originalContent: content,
-                    isDirty: false
+                    isDirty: hotContent !== null && hotContent !== content,
+                    encoding: encoding || 'UTF-8',
+                    eol: eol || 'LF'
                   });
                 } catch (e) {
                   // Ignore deleted files
@@ -212,6 +451,13 @@ export default function App() {
         try {
           const tree = await fileService.readDir(projectRoot)
           setFileTree(tree)
+          setWorkspaceFolders(prev => {
+            const index = prev.findIndex(f => f.path.toLowerCase() === String(projectRoot).toLowerCase())
+            if (index === -1) return prev
+            const next = [...prev]
+            next[index] = { ...next[index], tree }
+            return next
+          })
           if (collaborationService.isHost) {
             collaborationService.broadcastFileTree()
           }
@@ -232,19 +478,58 @@ export default function App() {
       return
     }
     try {
-      const { content } = await fileService.readFile(node.path)
+      const { content, encoding, eol } = await fileService.readFile(node.path)
       const newTab = {
         path: node.path,
         type: 'file',
         content,
         originalContent: content,
         isDirty: false,
+        encoding: encoding || 'UTF-8',
+        eol: eol || 'LF',
       }
       setTabs(prev => [...prev, newTab])
       setActiveTab(node.path)
     } catch (err) {
       showError(`Cannot open file: ${err.message}`)
     }
+  }, [tabs])
+
+  const handleSearchOpenFile = useCallback(async (path, line) => {
+    await openFile({ path, isDir: false })
+    if (line) setPendingReveal({ path, line })
+  }, [openFile])
+
+  const debugOpenFrame = useCallback((frame) => {
+    if (!frame?.filePath) return
+    handleSearchOpenFile(frame.filePath, frame.line)
+  }, [handleSearchOpenFile])
+
+  const handleOpenFile = useCallback(async () => {
+    const filePath = await api.dialog.openFile()
+    if (filePath) await openFile({ path: filePath, isDir: false })
+  }, [openFile])
+
+  // Reveal a specific line once the requested file is actually mounted.
+  useEffect(() => {
+    if (!pendingReveal || activeTab !== pendingReveal.path) return
+    const timer = setTimeout(() => {
+      editorService.revealLine(pendingReveal.line)
+      setPendingReveal(null)
+    }, 150)
+    return () => clearTimeout(timer)
+  }, [pendingReveal, activeTab])
+
+  const handleCloseAllTabs = useCallback(() => {
+    const dirtyTabs = tabs.filter(t => t.isDirty)
+    if (dirtyTabs.length > 0) {
+      const confirmed = window.confirm(
+        `${dirtyTabs.length} fichier(s) ont des modifications non sauvegardées. Fermer quand même ?`
+      )
+      if (!confirmed) return
+    }
+    setTabs([])
+    setActiveTab(null)
   }, [tabs])
 
   const openExtensionDetails = useCallback((ext, isMarketplace) => {
@@ -290,34 +575,68 @@ export default function App() {
   // ─────────────────────────────────────────────────────────────────
   // Editor: Save (Ctrl+S)
   // ─────────────────────────────────────────────────────────────────
+  const formatTabContent = useCallback(async (tab) => {
+    if (!settings.formatOnSave || !window.electronAPI?.format?.document) return tab.content
+    try {
+      const result = await window.electronAPI.format.document({
+        content: tab.content,
+        filePath: tab.path,
+      })
+      if (result?.success && typeof result.content === 'string' && result.content !== tab.content) {
+        return result.content
+      }
+    } catch {
+      // Formatting is best-effort; never block the save.
+    }
+    return tab.content
+  }, [settings.formatOnSave])
+
   const handleSave = useCallback(async (path) => {
     const filePath = path || activeTab
     if (!filePath) return
     const tab = tabs.find(t => t.path === filePath)
     if (!tab) return
     try {
-      await fileService.writeFile(filePath, tab.content)
+      const content = await formatTabContent(tab)
+      await fileService.writeFile(filePath, content, {
+        encoding: tab.encoding || 'UTF-8',
+        eol: tab.eol || 'LF',
+      })
+      if (content !== tab.content && filePath === activeTab) {
+        editorService.setContent(content)
+      }
       setTabs(prev => prev.map(t =>
         t.path === filePath
-          ? { ...t, isDirty: false, originalContent: t.content }
+          ? { ...t, content, isDirty: false, originalContent: content }
           : t
       ))
     } catch (err) {
       showError(`Cannot save file:\n\n${err.message}`)
     }
-  }, [activeTab, tabs])
+  }, [activeTab, tabs, formatTabContent])
 
   const handleSaveAll = useCallback(async () => {
     const dirtyTabs = tabs.filter(t => t.isDirty)
     for (const tab of dirtyTabs) {
       try {
-        await fileService.writeFile(tab.path, tab.content)
+        const content = await formatTabContent(tab)
+        await fileService.writeFile(tab.path, content, {
+          encoding: tab.encoding || 'UTF-8',
+          eol: tab.eol || 'LF',
+        })
+        if (content !== tab.content && tab.path === activeTab) {
+          editorService.setContent(content)
+        }
+        setTabs(prev => prev.map(t =>
+          t.path === tab.path
+            ? { ...t, content, isDirty: false, originalContent: content }
+            : t
+        ))
       } catch (err) {
         showError(`Cannot save ${basename(tab.path)}: ${err.message}`)
       }
     }
-    setTabs(prev => prev.map(t => ({ ...t, isDirty: false, originalContent: t.content })))
-  }, [tabs])
+  }, [tabs, activeTab, formatTabContent])
 
   // Auto Save Effect
   useEffect(() => {
@@ -342,7 +661,10 @@ export default function App() {
     const newPath = await api.dialog.saveFile(activeTab)
     if (!newPath) return
     try {
-      await fileService.writeFile(newPath, tab.content)
+      await fileService.writeFile(newPath, tab.content, {
+        encoding: tab.encoding || 'UTF-8',
+        eol: tab.eol || 'LF',
+      })
       // Update the tab path
       setTabs(prev => prev.map(t =>
         t.path === activeTab
@@ -359,6 +681,45 @@ export default function App() {
       showError(`Cannot save file: ${err.message}`)
     }
   }, [activeTab, tabs, projectRoot])
+
+  // ─────────────────────────────────────────────────────────────────
+  // Editor: Encoding & line endings
+  // ─────────────────────────────────────────────────────────────────
+  const handleSetEol = useCallback(async (eol) => {
+    const tab = tabs.find(t => t.path === activeTab)
+    if (!tab) return
+    const normalized = tab.content.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+    const newContent = eol === 'CRLF' ? normalized.replace(/\n/g, '\r\n') : normalized
+    try {
+      await fileService.writeFile(tab.path, newContent, {
+        encoding: tab.encoding || 'UTF-8',
+        eol,
+      })
+      setTabs(prev => prev.map(t =>
+        t.path === tab.path
+          ? { ...t, content: newContent, originalContent: newContent, isDirty: false, eol }
+          : t
+      ))
+    } catch (err) {
+      showError(`Cannot change line endings: ${err.message}`)
+    }
+  }, [tabs, activeTab])
+
+  const handleSetEncoding = useCallback(async (encoding) => {
+    const tab = tabs.find(t => t.path === activeTab)
+    if (!tab) return
+    try {
+      await fileService.writeFile(tab.path, tab.content, {
+        encoding,
+        eol: tab.eol || 'LF',
+      })
+      setTabs(prev => prev.map(t =>
+        t.path === tab.path ? { ...t, encoding, isDirty: false } : t
+      ))
+    } catch (err) {
+      showError(`Cannot change encoding: ${err.message}`)
+    }
+  }, [tabs, activeTab])
 
   // ─────────────────────────────────────────────────────────────────
   // Editor: Close Tab
@@ -418,10 +779,41 @@ export default function App() {
   const refreshTree = async () => {
     if (!projectRoot) return
     try {
-      const tree = await fileService.readDir(projectRoot)
-      setFileTree(tree)
+      const folders = workspaceFolders.length
+        ? workspaceFolders
+        : [{ path: projectRoot, name: projectName, tree: fileTree }]
+      const updated = await Promise.all(
+        folders.map(async (folder) => {
+          try {
+            return { ...folder, tree: await fileService.readDir(folder.path) }
+          } catch {
+            return folder
+          }
+        })
+      )
+      setWorkspaceFolders(updated)
+      const primary = updated.find(f => f.path.toLowerCase() === String(projectRoot).toLowerCase()) || updated[0]
+      if (primary) setFileTree(primary.tree)
     } catch (err) {
       showError(`Cannot refresh: ${err.message}`)
+    }
+  }
+
+  // After a project-wide replace, refresh the tree and reload clean buffers.
+  const handleFilesReplaced = async () => {
+    await refreshTree()
+    for (const tab of tabs) {
+      if (tab.isDirty || tab.type === 'extension') continue
+      try {
+        const { content, encoding, eol } = await fileService.readFile(tab.path)
+        setTabs(prev => prev.map(t =>
+          t.path === tab.path
+            ? { ...t, content, originalContent: content, isDirty: false, encoding: encoding || t.encoding, eol: eol || t.eol }
+            : t
+        ))
+      } catch {
+        /* file may have been removed */
+      }
     }
   }
 
@@ -501,47 +893,8 @@ export default function App() {
   }
 
   // ─────────────────────────────────────────────────────────────────
-  // Keyboard Shortcuts
+  // Keyboard shortcuts are handled by commandService (see below).
   // ─────────────────────────────────────────────────────────────────
-  useEffect(() => {
-    let ctrlKPressed = false
-    let ctrlKTimeout = null
-
-    const handleKeyDown = (e) => {
-      const ctrl = e.ctrlKey || e.metaKey
-
-      if (ctrl && e.key === 's' && !e.shiftKey && !ctrlKPressed) {
-        e.preventDefault()
-        handleSave()
-      } else if (ctrl && e.shiftKey && e.key === 'S') {
-        e.preventDefault()
-        handleSaveAs()
-      } else if (ctrl && e.key === 'p') {
-        e.preventDefault()
-        setIsQuickOpenVisible(v => !v)
-      } else if (ctrl && (e.key === '`' || e.key === 'j')) {
-        e.preventDefault()
-        setIsTerminalOpen(v => !v)
-      } else if (ctrl && e.key === 'w') {
-        e.preventDefault()
-        if (activeTab) handleCloseTab(activeTab)
-      } else if (ctrl && e.shiftKey && e.key === 'N') {
-        e.preventDefault()
-        api.window.new()
-      } else if (ctrl && e.key === 'k') {
-        ctrlKPressed = true
-        if (ctrlKTimeout) clearTimeout(ctrlKTimeout)
-        ctrlKTimeout = setTimeout(() => { ctrlKPressed = false }, 1000)
-      } else if (ctrlKPressed && e.key === 's') {
-        e.preventDefault()
-        handleSaveAll()
-        ctrlKPressed = false
-        clearTimeout(ctrlKTimeout)
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [handleSave, handleSaveAs, handleSaveAll, activeTab, handleCloseTab])
 
   // ─────────────────────────────────────────────────────────────────
   // Sidebar resize drag
@@ -605,7 +958,7 @@ export default function App() {
     if (code) {
       setCollabModal({ type: 'create-success', code });
     } else {
-      showError('Failed to create collaboration session.');
+      showError('Could not create the collaboration session. Make sure the collaboration server is running (http://localhost:3000).');
     }
   }
 
@@ -629,6 +982,172 @@ export default function App() {
   }
 
   // ─────────────────────────────────────────────────────────────────
+  // Commands & keybindings
+  // ─────────────────────────────────────────────────────────────────
+  const latest = useRef({})
+  latest.current = {
+    activeTab,
+    activeLang,
+    projectRoot,
+    tabs,
+    handleSave,
+    handleSaveAs,
+    handleSaveAll,
+    handleCloseTab,
+    handleCloseAllTabs,
+    openDialog,
+    handleOpenFolder,
+    handleAddFolder,
+    handleOpenFile,
+    openFile,
+    debugStart,
+    debugStop,
+    debugResume,
+    debugPause,
+    debugStepOver,
+    debugStepInto,
+    debugStepOut,
+    debugToggleBreakpoint,
+  }
+
+  useEffect(() => {
+    commandService.setContext({
+      hasActiveTab: !!activeTab,
+      hasProject: !!projectRoot,
+    })
+  }, [activeTab, projectRoot])
+
+  useEffect(() => {
+    const editorAction = (actionId) => () => editorService.runAction(actionId)
+
+    const definitions = [
+      // ── File ────────────────────────────────────────────────
+      ['file.new', () => latest.current.openDialog('new-file', { path: latest.current.projectRoot || '', isDir: true }), { title: 'New File', category: 'Fichier', keybinding: 'ctrl+n' }],
+      ['file.openFile', () => latest.current.handleOpenFile(), { title: 'Open File...', category: 'Fichier', keybinding: 'ctrl+o' }],
+      ['file.openFolder', () => latest.current.handleOpenFolder(), { title: 'Open Folder...', category: 'Fichier', keybinding: 'ctrl+k ctrl+o' }],
+      ['file.addFolderToWorkspace', () => latest.current.handleAddFolder(), { title: 'Add Folder to Workspace...', category: 'Fichier' }],
+      ['file.save', () => latest.current.handleSave(), { title: 'Save', category: 'Fichier', keybinding: 'ctrl+s', when: 'hasActiveTab' }],
+      ['file.saveAs', () => latest.current.handleSaveAs(), { title: 'Save As...', category: 'Fichier', keybinding: 'ctrl+shift+s', when: 'hasActiveTab' }],
+      ['file.saveAll', () => latest.current.handleSaveAll(), { title: 'Save All', category: 'Fichier', keybinding: 'ctrl+k ctrl+s' }],
+      ['file.closeTab', () => latest.current.activeTab && latest.current.handleCloseTab(latest.current.activeTab), { title: 'Close Tab', category: 'Fichier', keybinding: 'ctrl+w', when: 'hasActiveTab' }],
+      ['file.closeAllTabs', () => latest.current.handleCloseAllTabs(), { title: 'Close All Tabs', category: 'Fichier', keybinding: 'ctrl+k ctrl+w', when: 'hasActiveTab' }],
+      ['file.newWindow', () => api.window.new(), { title: 'New Window', category: 'Fichier', keybinding: 'ctrl+shift+n' }],
+
+      // ── Editor ──────────────────────────────────────────────
+      ['editor.undo', editorAction('undo'), { title: 'Undo', category: 'Éditeur', keybinding: 'ctrl+z' }],
+      ['editor.redo', editorAction('redo'), { title: 'Redo', category: 'Éditeur', keybinding: 'ctrl+y' }],
+      ['editor.find', editorAction('actions.find'), { title: 'Find', category: 'Éditeur', keybinding: 'ctrl+f' }],
+      ['editor.replace', editorAction('editor.action.startFindReplaceAction'), { title: 'Replace', category: 'Éditeur', keybinding: 'ctrl+h' }],
+      ['editor.gotoLine', () => {
+        if (!editorService.runAction('editor.action.gotoLine')) {
+          const value = window.prompt('Aller à la ligne...')
+          if (value) editorService.revealLine(parseInt(value, 10))
+        }
+      }, { title: 'Go to Line...', category: 'Éditeur', keybinding: 'ctrl+g' }],
+      ['editor.gotoSymbol', editorAction('editor.action.quickOutline'), { title: 'Go to Symbol in File...', category: 'Éditeur', keybinding: 'ctrl+shift+o' }],
+      ['editor.definition', editorAction('editor.action.revealDefinition'), { title: 'Go to Definition', category: 'Éditeur', keybinding: 'f12' }],
+      ['editor.references', editorAction('editor.action.goToReferences'), { title: 'Go to References', category: 'Éditeur', keybinding: 'shift+f12' }],
+      ['editor.rename', editorAction('editor.action.rename'), { title: 'Rename Symbol', category: 'Éditeur', keybinding: 'f2' }],
+      ['editor.format', async () => {
+        const res = await editorService.formatDocument(latest.current.activeLang)
+        if (!res.success) showError(res.error || 'Formatting failed.')
+      }, { title: 'Format Document', category: 'Éditeur', keybinding: 'shift+alt+f' }],
+      ['editor.formatOnSave', () => settingsService.set('formatOnSave', !settingsService.get('formatOnSave')), { title: 'Toggle Format On Save', category: 'Éditeur' }],
+      ['editor.quickFix', editorAction('editor.action.quickFix'), { title: 'Quick Fix', category: 'Éditeur', keybinding: 'ctrl+.' }],
+      ['editor.toggleWordWrap', editorAction('editor.action.toggleWordWrap'), { title: 'Toggle Word Wrap', category: 'Éditeur', keybinding: 'alt+z' }],
+      ['editor.toggleMinimap', () => settingsService.set('minimap', !settingsService.get('minimap')), { title: 'Toggle Minimap', category: 'Éditeur' }],
+      ['editor.zoomIn', () => settingsService.set('fontSize', Math.min(40, (settingsService.get('fontSize') || 14) + 1)), { title: 'Zoom In', category: 'Éditeur', keybinding: 'ctrl+=' }],
+      ['editor.zoomOut', () => settingsService.set('fontSize', Math.max(8, (settingsService.get('fontSize') || 14) - 1)), { title: 'Zoom Out', category: 'Éditeur', keybinding: 'ctrl+-' }],
+      ['editor.zoomReset', () => settingsService.set('fontSize', 14), { title: 'Reset Zoom', category: 'Éditeur', keybinding: 'ctrl+0' }],
+
+      // ── View ────────────────────────────────────────────────
+      ['view.commandPalette', () => setIsCommandPaletteVisible(true), { title: 'Command Palette', category: 'Affichage', keybinding: 'ctrl+shift+p' }],
+      ['view.quickOpen', () => setIsQuickOpenVisible(true), { title: 'Quick Open File', category: 'Affichage', keybinding: 'ctrl+p' }],
+      ['view.explorer', () => { setActiveActivity('explorer'); setIsSidebarOpen(true) }, { title: 'Show Explorer', category: 'Affichage', keybinding: 'ctrl+shift+e' }],
+      ['view.search', () => { setActiveActivity('search'); setIsSidebarOpen(true) }, { title: 'Search in Files', category: 'Affichage', keybinding: 'ctrl+shift+f' }],
+      ['view.sourceControl', () => { setActiveActivity('sourcecontrol'); setIsSidebarOpen(true) }, { title: 'Show Source Control', category: 'Affichage', keybinding: 'ctrl+shift+g' }],
+      ['view.extensions', () => { setActiveActivity('extensions'); setIsSidebarOpen(true) }, { title: 'Show Extensions', category: 'Affichage', keybinding: 'ctrl+shift+x' }],
+      ['view.toggleSidebar', () => setIsSidebarOpen(open => !open), { title: 'Toggle Side Bar', category: 'Affichage', keybinding: 'ctrl+b' }],
+      ['view.togglePanel', () => setIsTerminalOpen(open => !open), { title: 'Toggle Panel', category: 'Affichage', keybinding: 'ctrl+j' }],
+      ['view.problems', () => {
+        setIsTerminalOpen(true)
+        setTimeout(() => window.dispatchEvent(new Event('skj:show-problems')), 0)
+      }, { title: 'Show Problems', category: 'Affichage', keybinding: 'ctrl+shift+m' }],
+      ['view.toggleChat', () => setIsChatOpen(open => !open), { title: 'Toggle AI Panel', category: 'Affichage', keybinding: 'ctrl+alt+b' }],
+      ['view.zenMode', () => setIsZenMode(v => !v), { title: 'Toggle Zen Mode', category: 'Affichage', keybinding: 'ctrl+k z' }],
+      ['view.splitEditor', () => {
+        setSplitEnabled(v => {
+          const next = !v
+          if (next) setSecondaryTab(latest.current.activeTab)
+          return next
+        })
+      }, { title: 'Split Editor', category: 'Affichage', keybinding: 'ctrl+\\' }],
+      ['view.openToSide', () => {
+        if (!latest.current.activeTab) return
+        setSecondaryTab(latest.current.activeTab)
+        setSplitEnabled(true)
+      }, { title: 'Open Active File to the Side', category: 'Affichage', when: 'hasActiveTab' }],
+      ['theme.dark', () => settingsService.set('theme', 'dark'), { title: 'Theme: Dark', category: 'Affichage' }],
+      ['theme.light', () => settingsService.set('theme', 'light'), { title: 'Theme: Light', category: 'Affichage' }],
+      ['theme.synthwave', () => settingsService.set('theme', 'synthwave'), { title: 'Theme: Synthwave', category: 'Affichage' }],
+      ['file.toggleAutoSave', () => settingsService.set('autoSave', !settingsService.get('autoSave')), { title: 'Toggle Auto Save', category: 'Fichier' }],
+      ['tasks.runTask', () => setShowTasks(true), { title: 'Run Task...', category: 'Terminal', keybinding: 'ctrl+shift+b' }],
+
+      // ── Terminal ────────────────────────────────────────────
+      ['terminal.new', () => window.dispatchEvent(new CustomEvent('skj:terminal:new')), { title: 'New Terminal', category: 'Terminal', keybinding: 'ctrl+shift+`' }],
+      ['terminal.toggle', () => setIsTerminalOpen(open => !open), { title: 'Toggle Terminal', category: 'Terminal', keybinding: 'ctrl+`' }],
+
+      // ── Preferences ─────────────────────────────────────────
+      ['preferences.open', () => setShowSettings(true), { title: 'Open Settings', category: 'Préférences', keybinding: 'ctrl+,' }],
+
+      // ── Collaboration ───────────────────────────────────────
+      ['collab.create', () => setCollabModal({ type: 'create-prompt' }), { title: 'Create Collaboration Session...', category: 'Collaboration' }],
+      ['collab.join', () => setCollabModal({ type: 'join' }), { title: 'Join Collaboration Session...', category: 'Collaboration' }],
+      ['collab.permissions', () => setShowPermissions(true), { title: 'Manage Collaboration Permissions...', category: 'Collaboration' }],
+
+      // ── Debug ───────────────────────────────────────────────
+      ['debug.start', () => latest.current.debugStart(), { title: 'Start Debugging', category: 'Débogage', keybinding: 'f5' }],
+      ['debug.stop', () => latest.current.debugStop(), { title: 'Stop Debugging', category: 'Débogage', keybinding: 'shift+f5' }],
+      ['debug.pause', () => latest.current.debugPause(), { title: 'Pause Debugging', category: 'Débogage' }],
+      ['debug.resume', () => latest.current.debugResume(), { title: 'Continue', category: 'Débogage' }],
+      ['debug.stepOver', () => latest.current.debugStepOver(), { title: 'Step Over', category: 'Débogage', keybinding: 'f10' }],
+      ['debug.stepInto', () => latest.current.debugStepInto(), { title: 'Step Into', category: 'Débogage', keybinding: 'f11' }],
+      ['debug.stepOut', () => latest.current.debugStepOut(), { title: 'Step Out', category: 'Débogage', keybinding: 'shift+f11' }],
+      ['debug.toggleBreakpoint', () => {
+        const editor = editorService.getEditor()
+        const position = editor?.getPosition()
+        const filePath = latest.current.activeTab
+        if (position && filePath) latest.current.debugToggleBreakpoint(filePath, position.lineNumber)
+      }, { title: 'Toggle Breakpoint', category: 'Débogage', keybinding: 'f9' }],
+      ['view.debug', () => setActiveActivity('debug'), { title: 'Show Run and Debug', category: 'Affichage', keybinding: 'ctrl+shift+d' }],
+    ]
+
+    for (const [id, handler, meta] of definitions) {
+      commandService.register(id, handler, meta)
+    }
+
+    const handleKeyDown = (e) => commandService.handleKeyDown(e)
+    // Monaco and xterm call preventDefault/stopPropagation on many combos, so
+    // the bubble listener never sees them. Intercept in the capture phase when
+    // the event originates from the editor or a terminal, while leaving inputs
+    // and modals to their normal bubble handling.
+    const handleCapture = (e) => {
+      const target = e.target
+      if (target && typeof target.closest === 'function' && target.closest('.monaco-editor, .xterm')) {
+        commandService.handleKeyDown(e)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    window.addEventListener('keydown', handleCapture, true)
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown)
+      window.removeEventListener('keydown', handleCapture, true)
+      for (const [id] of definitions) commandService.unregister(id)
+    }
+  }, [])
+
+  // ─────────────────────────────────────────────────────────────────
   // Render
   // ─────────────────────────────────────────────────────────────────
   return (
@@ -637,20 +1156,19 @@ export default function App() {
       <TitleBar 
         projectName={projectName}
         onNewFile={() => openDialog('new-file', { path: projectRoot || '', isDir: true })}
-        onOpenFile={async () => {
-          const filePath = await api.dialog.openFile()
-          if (filePath) await openFile({ path: filePath, isDir: false })
-        }}
+        onOpenFile={handleOpenFile}
         onOpenFolder={handleOpenFolder}
         onSave={() => handleSave()}
         onSaveAs={handleSaveAs}
         onSaveAll={handleSaveAll}
         recentProjects={recentProjects}
         autoSave={autoSave}
-        onToggleAutoSave={() => setAutoSave(!autoSave)}
+        onToggleAutoSave={() => settingsService.set('autoSave', !autoSave)}
         onOpenSettings={() => setShowSettings(true)}
+        onOpenCommandPalette={() => setIsCommandPaletteVisible(true)}
+        onRunTask={() => setShowTasks(true)}
         theme={theme}
-        onThemeChange={setTheme}
+        onThemeChange={(nextTheme) => settingsService.set('theme', nextTheme)}
         onCollabCreate={() => setCollabModal({ type: 'create-prompt' })}
         onCollabJoin={() => setCollabModal({ type: 'join' })}
         isHost={collaborationService.isHost}
@@ -666,6 +1184,7 @@ export default function App() {
       {/* Main area */}
       <div className="app-body">
         {/* Activity Bar */}
+        {!isZenMode && (
         <ActivityBar 
           activeActivity={activeActivity}
           onSelectActivity={(id) => {
@@ -677,9 +1196,10 @@ export default function App() {
           }}
           onOpenSettings={() => setShowSettings(true)}
         />
+        )}
 
         {/* Sidebar */}
-        {isSidebarOpen && (
+        {isSidebarOpen && !isZenMode && (
           <div className="sidebar" style={{ width: sidebarWidth }}>
             {activeActivity === 'explorer' && (
               <>
@@ -701,6 +1221,13 @@ export default function App() {
                       disabled={!projectRoot}
                       aria-label="New folder"
                     >📁+</button>
+                    <button
+                      className="sidebar-action-btn"
+                      onClick={handleAddFolder}
+                      title="Add Folder to Workspace"
+                      disabled={!projectRoot}
+                      aria-label="Add folder to workspace"
+                    >📁⊕</button>
                     <button
                       className="sidebar-action-btn"
                       onClick={refreshTree}
@@ -734,20 +1261,50 @@ export default function App() {
                     <p className="sidebar-hint">Open a folder to start editing</p>
                   </div>
                 ) : (
-                  <FileTree
-                    tree={fileTree}
-                    selectedPath={selectedPath}
-                    onSelect={setSelectedPath}
-                    onOpen={openFile}
-                    onContextMenu={handleContextMenu}
-                    onRefresh={refreshTree}
-                  />
+                  workspaceFolders.length > 1 ? (
+                    <div className="workspace-roots">
+                      {workspaceFolders.map((folder) => (
+                        <div className="workspace-root" key={folder.path}>
+                          <div className="workspace-root-header" title={folder.path}>
+                            <span>📁</span>
+                            <span className="truncate">{folder.name.toUpperCase()}</span>
+                          </div>
+                          <FileTree
+                            tree={folder.tree}
+                            selectedPath={selectedPath}
+                            onSelect={setSelectedPath}
+                            onOpen={openFile}
+                            onContextMenu={handleContextMenu}
+                            onRefresh={refreshTree}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <FileTree
+                      tree={fileTree}
+                      selectedPath={selectedPath}
+                      onSelect={setSelectedPath}
+                      onOpen={openFile}
+                      onContextMenu={handleContextMenu}
+                      onRefresh={refreshTree}
+                    />
+                  )
                 )}
               </>
             )}
 
             {activeActivity === 'search' && (
               <SearchPane 
+                projectRoot={projectRoot}
+                roots={workspaceFolders.map(f => f.path)}
+                onOpenFile={handleSearchOpenFile}
+                onFilesChanged={handleFilesReplaced}
+              />
+            )}
+
+            {activeActivity === 'sourcecontrol' && (
+              <SourceControlPane
                 projectRoot={projectRoot}
                 onOpenFile={(path) => openFile({ path, isDir: false })}
               />
@@ -756,11 +1313,37 @@ export default function App() {
             {activeActivity === 'extensions' && (
               <ExtensionsPane onOpenExtension={openExtensionDetails} />
             )}
+
+            {activeActivity === 'debug' && (
+              <DebugPane
+                projectRoot={projectRoot}
+                status={debugStatus}
+                pausedReason={debugPausedReason}
+                callFrames={debugCallFrames}
+                output={debugOutput}
+                configs={debugConfigs}
+                configName={debugConfigName}
+                onConfigChange={setDebugConfigName}
+                onStart={debugStart}
+                onStop={debugStop}
+                onResume={debugResume}
+                onPause={debugPause}
+                onStepOver={debugStepOver}
+                onStepInto={debugStepInto}
+                onStepOut={debugStepOut}
+                onOpenFrame={debugOpenFrame}
+                breakpoints={breakpoints}
+                onRemoveBreakpoint={debugRemoveBreakpoint}
+                onEvaluate={debugEvaluate}
+                onClearOutput={() => setDebugOutput([])}
+                configError={debugConfigError}
+              />
+            )}
           </div>
         )}
 
         {/* Sidebar resize handle */}
-        {isSidebarOpen && (
+        {isSidebarOpen && !isZenMode && (
           <div
             className={`sidebar-resize ${isDraggingSidebar ? 'dragging' : ''}`}
             onMouseDown={handleSidebarResizeStart}
@@ -771,6 +1354,24 @@ export default function App() {
 
         {/* Editor area */}
         <div className="editor-area">
+          {/* Debug toolbar */}
+          {debugStatus !== 'idle' && (
+            <div className="debug-toolbar">
+              <span className={`debug-toolbar-status ${debugStatus}`}>
+                {debugStatus === 'paused' ? '⏸ Paused' : '▶ Running'}
+              </span>
+              {debugStatus === 'paused' ? (
+                <button onClick={debugResume} title="Continue (F5)">▶</button>
+              ) : (
+                <button onClick={debugPause} title="Pause">⏸</button>
+              )}
+              <button onClick={debugStepOver} disabled={debugStatus !== 'paused'} title="Step Over (F10)">⤼</button>
+              <button onClick={debugStepInto} disabled={debugStatus !== 'paused'} title="Step Into (F11)">⤓</button>
+              <button onClick={debugStepOut} disabled={debugStatus !== 'paused'} title="Step Out (Shift+F11)">⤒</button>
+              <button onClick={debugStop} title="Stop (Shift+F5)">■</button>
+            </div>
+          )}
+
           {/* Tab bar */}
           {tabs.length > 0 && (
             <TabBar
@@ -782,30 +1383,84 @@ export default function App() {
           )}
 
           {/* Main Pane (Editor or Extension) */}
-          {activeTabData?.type === 'extension' ? (
-            <ExtensionDetailsPane 
-              extension={activeTabData.extensionData} 
-              onClose={() => handleCloseTab(activeTabData.path)}
-            />
-          ) : (
-            <EditorPane
-              activeTab={activeTab}
-              tabs={tabs}
-              onChange={handleEditorChange}
-              onCursorChange={setCursorPosition}
-              onSave={handleSave}
-            />
-          )}
+          <div className="editor-groups">
+            <div className="editor-group">
+              {activeTabData?.type === 'extension' ? (
+                <ExtensionDetailsPane 
+                  extension={activeTabData.extensionData} 
+                  onClose={() => handleCloseTab(activeTabData.path)}
+                />
+              ) : (
+                <EditorPane
+                  activeTab={activeTab}
+                  tabs={tabs}
+                  onChange={handleEditorChange}
+                  onCursorChange={setCursorPosition}
+                  onSave={handleSave}
+                  theme={theme}
+                  settings={settings}
+                  projectRoot={projectRoot}
+                  breakpoints={breakpoints}
+                  onToggleBreakpoint={debugToggleBreakpoint}
+                  debugFrame={debugCallFrames[0]}
+                />
+              )}
+            </div>
+
+            {splitEnabled && activeTabData?.type !== 'extension' && (
+              <div className="editor-group secondary">
+                <div className="split-header">
+                  <select
+                    className="split-select"
+                    value={secondaryTab || ''}
+                    onChange={(e) => setSecondaryTab(e.target.value || null)}
+                    title="Choose a file for the secondary group"
+                  >
+                    <option value="">— Select a file —</option>
+                    {tabs.filter(t => t.type !== 'extension').map(t => (
+                      <option key={t.path} value={t.path}>{basename(t.path)}</option>
+                    ))}
+                  </select>
+                  <button
+                    className="split-close"
+                    onClick={() => setSplitEnabled(false)}
+                    title="Close split"
+                    aria-label="Close split"
+                  >×</button>
+                </div>
+                {secondaryTab ? (
+                  <EditorPane
+                    activeTab={secondaryTab}
+                    tabs={tabs}
+                    onChange={handleEditorChange}
+                    onCursorChange={() => {}}
+                    onSave={handleSave}
+                    theme={theme}
+                    settings={settings}
+                    registerGlobal={false}
+                    projectRoot={projectRoot}
+                    breakpoints={breakpoints}
+                    onToggleBreakpoint={debugToggleBreakpoint}
+                    debugFrame={debugCallFrames[0]}
+                  />
+                ) : (
+                  <div className="split-placeholder">Select a file to open in this group</div>
+                )}
+              </div>
+            )}
+          </div>
 
           {/* Terminal */}
           <TerminalTabs
             cwd={projectRoot}
-            isOpen={isTerminalOpen}
+            isOpen={isTerminalOpen && !isZenMode}
+            problems={problems}
+            onOpenProblem={handleSearchOpenFile}
           />
         </div>
 
         {/* Chat Panel */}
-        {isChatOpen && (
+        {isChatOpen && !isZenMode && (
           <>
             <div
               className={`chat-resize ${isDraggingChat ? 'dragging' : ''}`}
@@ -827,14 +1482,24 @@ export default function App() {
       </div>
 
       {/* Status Bar */}
+      {!isZenMode && (
       <StatusBar
         activeFile={activeTab}
         cursorPosition={cursorPosition}
         language={activeLang}
-        encoding="UTF-8"
-        indentation="Spaces: 2"
+        encoding={activeTabData?.encoding || 'UTF-8'}
+        eol={activeTabData?.eol || 'LF'}
+        onSetEncoding={handleSetEncoding}
+        onSetEol={handleSetEol}
+        indentation={`Spaces: ${settings.tabSize ?? 2}`}
+        problems={problems}
+        onShowProblems={() => {
+          setIsTerminalOpen(true)
+          setTimeout(() => window.dispatchEvent(new Event('skj:show-problems')), 0)
+        }}
         isOnline={isOnline}
       />
+      )}
 
       {/* Context Menu */}
       {contextMenu && (
@@ -918,18 +1583,25 @@ export default function App() {
 
       {/* Settings Modal */}
       {showSettings && (
-        <div className="dialog-overlay" onClick={() => setShowSettings(false)}>
-          <div className="dialog-modal fade-in" style={{ width: '600px', maxWidth: '90vw', padding: 0 }} onClick={e => e.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '15px 20px', borderBottom: '1px solid var(--border-color)', alignItems: 'center' }}>
-              <h2 style={{ margin: 0, fontSize: '18px' }}>Preferences</h2>
-              <button className="btn-cancel" style={{ padding: '4px 8px' }} onClick={() => setShowSettings(false)}>✕</button>
-            </div>
-            <div style={{ maxHeight: '70vh', overflowY: 'auto' }}>
-              <MigrationSettings projectRoot={projectRoot} />
-            </div>
-          </div>
-        </div>
+        <SettingsModal
+          projectRoot={projectRoot}
+          onClose={() => setShowSettings(false)}
+        />
       )}
+
+      {/* Run Task */}
+      {showTasks && (
+        <TasksModal
+          projectRoot={projectRoot}
+          onClose={() => setShowTasks(false)}
+        />
+      )}
+
+      {/* Command Palette */}
+      <CommandPalette
+        isOpen={isCommandPaletteVisible}
+        onClose={() => setIsCommandPaletteVisible(false)}
+      />
 
       {collabModal && (
         <CollaborationModal 

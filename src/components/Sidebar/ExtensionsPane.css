@@ -74,7 +74,7 @@
   font-weight: 600;
   color: var(--text-muted);
   text-transform: uppercase;
-  background-color: rgba(0, 0, 0, 0.2);
+  background-color: var(--surface-glass);
 }
 
 .extensions-list {
@@ -102,7 +102,7 @@
   flex-shrink: 0;
   border-radius: 4px;
   overflow: hidden;
-  background-color: rgba(255, 255, 255, 0.05);
+  background-color: var(--surface-glass);
   display: flex;
   align-items: center;
   justify-content: center;

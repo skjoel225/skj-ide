@@ -43,7 +43,7 @@ export default function AgentMessage({ message, agentStatus }) {
                         <span className="tool-name" style={{ marginLeft: '6px', fontWeight: 'bold' }}>Action: {call.function.name}</span>
                         <span style={{ fontSize: '12px', opacity: 0.6, marginLeft: '8px' }}>(Cliquer pour voir les détails)</span>
                       </summary>
-                      <pre className="tool-args" style={{ marginTop: '8px', padding: '8px', background: 'rgba(0,0,0,0.2)', borderRadius: '4px', overflowX: 'auto' }}>
+                      <pre className="tool-args" style={{ marginTop: '8px', padding: '8px', background: 'var(--surface-glass)', borderRadius: '4px', overflowX: 'auto' }}>
                         {call.function.arguments}
                       </pre>
                     </details>

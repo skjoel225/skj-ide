@@ -22,12 +22,28 @@
   --bg-float: #252540;
   --bg-hover: #2a2a48;
   --bg-active: #303052;
-  --bg-secondary: #1a1a2e; /* Added to fix transparent popups */
+  --bg-secondary: var(--bg-raised); /* Adapts to the active theme */
 
   /* Surface overlays */
   --surface-glass: rgba(255, 255, 255, 0.04);
   --surface-border: rgba(255, 255, 255, 0.08);
   --surface-border-strong: rgba(255, 255, 255, 0.14);
+
+  /* Legacy aliases used by older components.
+     They resolve against the active theme automatically. */
+  --bg-primary: var(--bg-base);
+  --border-color: var(--surface-border);
+  --accent-color: var(--brand-primary);
+  --text-color: var(--text-primary);
+  --text-tertiary: var(--text-muted);
+  --hover-bg: var(--bg-hover);
+  --button-primary-bg: var(--brand-primary);
+  --button-primary-hover: var(--brand-secondary);
+  --button-bg: var(--brand-primary);
+  --button-hover: var(--brand-secondary);
+  --link-color: var(--brand-secondary);
+  --surface-bg: var(--bg-elevated);
+  --sidebar-header-height: 35px;
 
   /* Text scale */
   --text-primary: #e8e8f4;

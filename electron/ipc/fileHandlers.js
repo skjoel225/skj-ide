@@ -25,20 +25,40 @@ function registerFileHandlers() {
       if (stats.size > 10 * 1024 * 1024) {
         throw new Error('File is too large (>10MB) to open in editor')
       }
-      const content = fs.readFileSync(filePath, 'utf8')
-      return { content, size: stats.size }
+      const buffer = fs.readFileSync(filePath)
+      const { content, encoding } = decodeBuffer(buffer)
+      return { content, size: stats.size, encoding, eol: detectEol(content) }
     } catch (err) {
       throw new Error(`Cannot read file: ${err.message}`)
     }
   })
 
   // ─── Write file content ───────────────────────────────────────
-  ipcMain.handle('fs:writeFile', async (_, filePath, content) => {
+  ipcMain.handle('fs:writeFile', async (_, filePath, content, options = {}) => {
     try {
       // Ensure parent directory exists
       const dir = path.dirname(filePath)
       fs.mkdirSync(dir, { recursive: true })
-      fs.writeFileSync(filePath, content, 'utf8')
+
+      const { encoding = 'UTF-8', eol } = options || {}
+      let text = String(content)
+
+      // Normalise then apply the requested end-of-line sequence.
+      if (eol) {
+        text = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+        if (eol === 'CRLF') text = text.replace(/\n/g, '\r\n')
+      }
+
+      let buffer
+      if (encoding === 'UTF-8 with BOM') {
+        buffer = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(text, 'utf8')])
+      } else if (encoding === 'UTF-16 LE') {
+        buffer = Buffer.from(text, 'utf16le')
+      } else {
+        buffer = Buffer.from(text, 'utf8')
+      }
+
+      fs.writeFileSync(filePath, buffer)
       return { success: true }
     } catch (err) {
       throw new Error(`Cannot write file: ${err.message}`)
@@ -161,67 +181,282 @@ function registerFileHandlers() {
   })
 
   // ─── Search Files ─────────────────────────────────────────────
-  ipcMain.handle('fs:search', async (_, dirPath, query) => {
+  ipcMain.handle('fs:search', async (_, dirPath, query, options = {}) => {
     try {
-      if (!query || query.trim() === '') return []
-      return searchFilesRecursive(dirPath, query.toLowerCase())
+      if (!query || query.trim() === '') return { results: [], truncated: false }
+      return searchFilesRecursive(dirPath, query, options)
     } catch (err) {
       throw new Error(`Search failed: ${err.message}`)
     }
   })
+
+  // ─── Replace in files ─────────────────────────────────────────
+  ipcMain.handle('fs:replace', async (_, dirPath, query, replacement, options = {}) => {
+    try {
+      if (!query || query.trim() === '') {
+        return { success: false, error: 'Empty search query.' }
+      }
+      return replaceInFiles(dirPath, query, replacement, options)
+    } catch (err) {
+      return { success: false, error: err.message }
+    }
+  })
+}
+
+// ─── Search / replace helpers ──────────────────────────────────
+
+function decodeBuffer(buffer) {
+  if (buffer.length >= 3 && buffer[0] === 0xef && buffer[1] === 0xbb && buffer[2] === 0xbf) {
+    return { content: buffer.slice(3).toString('utf8'), encoding: 'UTF-8 with BOM' }
+  }
+  if (buffer.length >= 2 && buffer[0] === 0xff && buffer[1] === 0xfe) {
+    return { content: buffer.slice(2).toString('utf16le'), encoding: 'UTF-16 LE' }
+  }
+  if (buffer.length >= 2 && buffer[0] === 0xfe && buffer[1] === 0xff) {
+    const swapped = Buffer.from(buffer.slice(2))
+    for (let i = 0; i + 1 < swapped.length; i += 2) {
+      const tmp = swapped[i]
+      swapped[i] = swapped[i + 1]
+      swapped[i + 1] = tmp
+    }
+    return { content: swapped.toString('utf16le'), encoding: 'UTF-16 BE' }
+  }
+  return { content: buffer.toString('utf8'), encoding: 'UTF-8' }
+}
+
+function detectEol(content) {
+  return content.includes('\r\n') ? 'CRLF' : 'LF'
+}
+
+function escapeRegExp(text) {
+  return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/** Convert a glob pattern to a RegExp. */
+function globToRegExp(glob) {
+  let out = ''
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i]
+    if (c === '*') {
+      if (glob[i + 1] === '*') {
+        // `**/` matches zero or more path segments.
+        if (glob[i + 2] === '/') {
+          out += '(?:.*/)?'
+          i += 2
+        } else {
+          out += '.*'
+          i += 1
+        }
+      } else {
+        out += '[^/]*'
+      }
+    } else if (c === '?') {
+      out += '[^/]'
+    } else if ('\\^$+.|()[]{}'.includes(c)) {
+      out += '\\' + c
+    } else {
+      out += c
+    }
+  }
+  return new RegExp(`^${out}$`, 'i')
+}
+
+function compileGlobs(value) {
+  if (!value) return null
+  const patterns = String(value)
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map(globToRegExp)
+  if (patterns.length === 0) return null
+  return (relPath) => patterns.some((re) => re.test(relPath))
+}
+
+function buildMatcher(query, options) {
+  let source = options.regex ? query : escapeRegExp(query)
+  if (options.wholeWord) source = `\\b(?:${source})\\b`
+  const flags = `g${options.caseSensitive ? '' : 'i'}`
+  return new RegExp(source, flags)
+}
+
+function shouldSkipDir(name) {
+  return (
+    name === 'node_modules' ||
+    name === '.git' ||
+    name === 'dist' ||
+    name === 'build' ||
+    name === '.next' ||
+    name === '.cache'
+  )
+}
+
+function isProbablyBinary(content) {
+  return content.indexOf('\0') !== -1
+}
+
+function countMatches(matcher, text) {
+  let count = 0
+  matcher.lastIndex = 0
+  let m
+  while ((m = matcher.exec(text)) !== null) {
+    count++
+    if (m[0].length === 0) matcher.lastIndex++
+    if (count > 100000) break
+  }
+  return count
 }
 
 /**
- * Recursively search for a string in all files in a directory.
+ * Recursively search files with regex/case/whole-word/glob options.
  */
-function searchFilesRecursive(dirPath, query, results = [], depth = 0) {
-  if (depth > 10 || results.length >= 100) return results
+function searchFilesRecursive(dirPath, query, options = {}) {
+  const maxResults = Math.min(Number(options.maxResults) || 2000, 20000)
+  const matcher = buildMatcher(query, options)
+  const include = compileGlobs(options.include)
+  const exclude = compileGlobs(options.exclude)
+  const results = []
+  let truncated = false
+  const root = dirPath
 
-  const entries = fs.readdirSync(dirPath, { withFileTypes: true })
+  const walk = (current, depth) => {
+    if (truncated || depth > 15) return
+    let entries
+    try {
+      entries = fs.readdirSync(current, { withFileTypes: true })
+    } catch {
+      return
+    }
 
-  for (const entry of entries) {
-    if (results.length >= 100) break
-    if (entry.name.startsWith('.') && entry.name !== '.env') continue
-    if (entry.name === 'node_modules' || entry.name === '.git') continue
+    for (const entry of entries) {
+      if (truncated) return
+      const fullPath = path.join(current, entry.name)
+      const relPath = path.relative(root, fullPath).replace(/\\/g, '/')
 
-    const fullPath = path.join(dirPath, entry.name)
-
-    if (entry.isDirectory()) {
-      try {
-        searchFilesRecursive(fullPath, query, results, depth + 1)
-      } catch (err) {
-        // ignore unreadable dirs
+      if (entry.isDirectory()) {
+        if (shouldSkipDir(entry.name)) continue
+        if (entry.name.startsWith('.') && entry.name !== '.env') continue
+        walk(fullPath, depth + 1)
+        continue
       }
-    } else {
-      // Basic text search in file
+
+      if (entry.name.startsWith('.') && entry.name !== '.env') continue
+      if (include && !include(relPath)) continue
+      if (exclude && exclude(relPath)) continue
+
+      let stats
       try {
-        const stats = fs.statSync(fullPath)
-        if (stats.size > 2 * 1024 * 1024) continue // Skip files > 2MB
+        stats = fs.statSync(fullPath)
+      } catch {
+        continue
+      }
+      if (stats.size > 5 * 1024 * 1024) continue
 
-        const content = fs.readFileSync(fullPath, 'utf8')
-        // Simple heuristic to check if it's a binary file (contains null bytes)
-        if (content.indexOf('\0') !== -1) continue
+      let content
+      try {
+        content = fs.readFileSync(fullPath, 'utf8')
+      } catch {
+        continue
+      }
+      if (isProbablyBinary(content)) continue
 
-        const lines = content.split('\n')
-        for (let i = 0; i < lines.length; i++) {
-          const line = lines[i]
-          const lowerLine = line.toLowerCase()
-          if (lowerLine.includes(query)) {
-            results.push({
-              path: fullPath,
-              line: i + 1,
-              content: line.trim()
-            })
-            if (results.length >= 100) break
+      const lines = content.split('\n')
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i]
+        matcher.lastIndex = 0
+        let m
+        while ((m = matcher.exec(line)) !== null) {
+          results.push({
+            path: fullPath,
+            relativePath: relPath,
+            line: i + 1,
+            column: m.index + 1,
+            content: line.length > 300 ? line.slice(0, 300) : line,
+            match: m[0],
+          })
+          if (results.length >= maxResults) {
+            truncated = true
+            return
           }
+          if (m[0].length === 0) matcher.lastIndex++
         }
-      } catch (err) {
-        // ignore unreadable files
       }
     }
   }
 
-  return results
+  walk(dirPath, 0)
+  return { results, truncated }
+}
+
+/**
+ * Replace every match across the tree. Returns per-file counts.
+ */
+function replaceInFiles(dirPath, query, replacement, options = {}) {
+  const matcher = buildMatcher(query, options)
+  const include = compileGlobs(options.include)
+  const exclude = compileGlobs(options.exclude)
+  const root = dirPath
+  const filesChanged = []
+  let totalReplacements = 0
+
+  const walk = (current, depth) => {
+    if (depth > 15) return
+    let entries
+    try {
+      entries = fs.readdirSync(current, { withFileTypes: true })
+    } catch {
+      return
+    }
+
+    for (const entry of entries) {
+      const fullPath = path.join(current, entry.name)
+      const relPath = path.relative(root, fullPath).replace(/\\/g, '/')
+
+      if (entry.isDirectory()) {
+        if (shouldSkipDir(entry.name)) continue
+        if (entry.name.startsWith('.') && entry.name !== '.env') continue
+        walk(fullPath, depth + 1)
+        continue
+      }
+
+      if (entry.name.startsWith('.') && entry.name !== '.env') continue
+      if (include && !include(relPath)) continue
+      if (exclude && exclude(relPath)) continue
+
+      let stats
+      try {
+        stats = fs.statSync(fullPath)
+      } catch {
+        continue
+      }
+      if (stats.size > 5 * 1024 * 1024) continue
+
+      let content
+      try {
+        content = fs.readFileSync(fullPath, 'utf8')
+      } catch {
+        continue
+      }
+      if (isProbablyBinary(content)) continue
+
+      const count = countMatches(matcher, content)
+      if (count === 0) continue
+
+      matcher.lastIndex = 0
+      const next = content.replace(matcher, replacement)
+      if (next === content) continue
+
+      try {
+        fs.writeFileSync(fullPath, next, 'utf8')
+        filesChanged.push({ path: fullPath, relativePath: relPath, replacements: count })
+        totalReplacements += count
+      } catch {
+        /* ignore unwritable files */
+      }
+    }
+  }
+
+  walk(dirPath, 0)
+  return { success: true, filesChanged, totalReplacements }
 }
 
 /**

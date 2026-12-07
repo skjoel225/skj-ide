@@ -5,6 +5,8 @@ export default function ActivityBar({ activeActivity, onSelectActivity, onOpenSe
   const activities = [
     { id: 'explorer', icon: '📁', title: 'Explorer' },
     { id: 'search', icon: '🔍', title: 'Search' },
+    { id: 'sourcecontrol', icon: '⑂', title: 'Source Control' },
+    { id: 'debug', icon: '🐞', title: 'Run and Debug' },
     { id: 'extensions', icon: '🧩', title: 'Extensions' },
     { id: 'agent', icon: '🤖', title: 'AI Agent' }
   ];

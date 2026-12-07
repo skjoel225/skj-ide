@@ -41,18 +41,18 @@ export const fileService = {
    * @param {string} content
    * @returns {Promise<{success: boolean}>}
    */
-  async writeFile(filePath, content) {
+  async writeFile(filePath, content, options = {}) {
     if (collaborationService.roomId) {
       if (!collaborationService.isHost) {
         collaborationService.saveFile(filePath, content);
         return { success: true };
       } else {
-        const result = await api.fs.writeFile(filePath, content);
+        const result = await api.fs.writeFile(filePath, content, options);
         collaborationService.syncFileEdit(filePath, content);
         return result;
       }
     }
-    return await api.fs.writeFile(filePath, content)
+    return await api.fs.writeFile(filePath, content, options)
   },
 
   /**

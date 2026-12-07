@@ -29,11 +29,27 @@ export default function AgentTabsView(props) {
     localStorage.setItem('skj.activeSessionId', activeSessionId);
   }, [activeSessionId]);
 
+  // Pick the smallest unused "Agent N" number so names stay unique even
+  // after deleting an agent.
+  const nextAgentNumber = () => {
+    const used = new Set(
+      sessions
+        .map(s => {
+          const match = /^Agent (\d+)$/.exec(s.name);
+          return match ? Number(match[1]) : null;
+        })
+        .filter(n => n !== null)
+    );
+    let n = 1;
+    while (used.has(n)) n++;
+    return n;
+  };
+
   const handleAddSession = () => {
     const newId = `session-${Date.now()}`;
     const newSession = {
       id: newId,
-      name: `Agent ${sessions.length + 1}`,
+      name: `Agent ${nextAgentNumber()}`,
       messages: []
     };
     setSessions([...sessions, newSession]);
@@ -42,6 +58,25 @@ export default function AgentTabsView(props) {
 
   const handleUpdateSession = (id, updates) => {
     setSessions(prev => prev.map(s => s.id === id ? { ...s, ...updates } : s));
+  };
+
+  const handleDeleteSession = (id) => {
+    if (sessions.length <= 1) {
+      window.alert('Vous devez garder au moins un agent.');
+      return;
+    }
+    const target = sessions.find(s => s.id === id);
+    const label = target ? `« ${target.name} »` : 'cet agent';
+    if (!window.confirm(`Supprimer ${label} ? Sa conversation sera perdue.`)) return;
+
+    const index = sessions.findIndex(s => s.id === id);
+    const remaining = sessions.filter(s => s.id !== id);
+
+    if (activeSessionId === id) {
+      const next = remaining[Math.min(index, remaining.length - 1)];
+      setActiveSessionId(next.id);
+    }
+    setSessions(remaining);
   };
 
   const handleClearSession = (id) => {
@@ -88,11 +123,22 @@ export default function AgentTabsView(props) {
               ) : (
                 <span className="agent-tab-name" title="Double-clic pour renommer">{s.name}</span>
               )}
+              <button
+                type="button"
+                className="agent-tab-delete"
+                title="Supprimer cet agent"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleDeleteSession(s.id);
+                }}
+              >
+                ×
+              </button>
             </div>
           ))}
         </div>
         <div className="agent-tabs-actions" style={{ display: 'flex', gap: '5px' }}>
-          <button className="agent-tab-add" onClick={() => handleClearSession(activeSessionId)} title="Effacer la mémoire" style={{ fontSize: '14px', background: 'transparent', border: 'none', color: '#ff6b6b', cursor: 'pointer' }}>🗑️</button>
+          <button className="agent-tab-add" onClick={() => handleClearSession(activeSessionId)} title="Effacer la conversation de l'agent actif" style={{ fontSize: '14px', background: 'transparent', border: 'none', color: '#ff6b6b', cursor: 'pointer' }}>🗑️</button>
           <button className="agent-tab-add" onClick={handleAddSession} title="Nouvel Agent">+</button>
         </div>
       </div>

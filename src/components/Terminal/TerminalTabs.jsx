@@ -1,22 +1,38 @@
-import React, { useState, useCallback } from 'react'
+import React, { useState, useCallback, useEffect } from 'react'
 import TerminalPane from './TerminalPane'
+import ProblemsPanel from './ProblemsPanel'
+import { terminalService } from '../../services/terminalService'
 import './TerminalTabs.css'
 
 let nextId = 1
 
-export default function TerminalTabs({ cwd, isOpen }) {
+export default function TerminalTabs({ cwd, isOpen, problems = [], onOpenProblem }) {
   const [terminals, setTerminals] = useState([
     { id: 'term-1', label: 'Terminal 1' }
   ])
   const [activeTerminal, setActiveTerminal] = useState('term-1')
+  const [activeView, setActiveView] = useState('terminal')
+  const [profiles, setProfiles] = useState([])
 
-  const createTerminal = useCallback(() => {
+  useEffect(() => {
+    let cancelled = false
+    terminalService.profiles().then((list) => {
+      if (!cancelled) setProfiles(list)
+    })
+    return () => { cancelled = true }
+  }, [])
+
+  const createTerminal = useCallback((options = {}) => {
     nextId++
     const id = `term-${nextId}`
-    const label = `Terminal ${nextId}`
-    setTerminals(prev => [...prev, { id, label }])
+    const profile = profiles.find((p) => p.id === options.profileId)
+    const label = options.label || (profile ? profile.label : `Terminal ${nextId}`)
+    const termCwd = options.cwd || cwd
+    setTerminals(prev => [...prev, { id, label, cwd: termCwd, profileId: options.profileId }])
     setActiveTerminal(id)
-  }, [])
+    setActiveView('terminal')
+    return id
+  }, [cwd, profiles])
 
   React.useEffect(() => {
     const handleExecute = (e) => {
@@ -25,9 +41,32 @@ export default function TerminalTabs({ cwd, isOpen }) {
         window.electronAPI.terminal.input(activeTerminal, command + '\r')
       }
     }
+    const handleNewTerminal = () => createTerminal()
+    const handleShowProblems = () => setActiveView('problems')
+    const handleRunTask = (e) => {
+      const { command, title, cwd: taskCwd } = e.detail || {}
+      if (!command) return
+      const id = createTerminal({ label: title, cwd: taskCwd })
+      // The new pane creates its PTY on mount; give it a moment, then send.
+      setTimeout(() => {
+        try {
+          window.electronAPI.terminal.input(id, command + '\r')
+        } catch {
+          // Ignore — the terminal may not be ready yet.
+        }
+      }, 700)
+    }
     window.addEventListener('skj:terminal:execute', handleExecute)
-    return () => window.removeEventListener('skj:terminal:execute', handleExecute)
-  }, [activeTerminal])
+    window.addEventListener('skj:terminal:new', handleNewTerminal)
+    window.addEventListener('skj:show-problems', handleShowProblems)
+    window.addEventListener('skj:terminal:run', handleRunTask)
+    return () => {
+      window.removeEventListener('skj:terminal:execute', handleExecute)
+      window.removeEventListener('skj:terminal:new', handleNewTerminal)
+      window.removeEventListener('skj:show-problems', handleShowProblems)
+      window.removeEventListener('skj:terminal:run', handleRunTask)
+    }
+  }, [activeTerminal, createTerminal])
 
   const closeTerminal = useCallback((id) => {
     setTerminals(prev => {
@@ -57,10 +96,10 @@ export default function TerminalTabs({ cwd, isOpen }) {
           {terminals.map(term => (
             <div
               key={term.id}
-              className={`terminal-tab ${activeTerminal === term.id ? 'active' : ''}`}
-              onClick={() => setActiveTerminal(term.id)}
+              className={`terminal-tab ${activeView === 'terminal' && activeTerminal === term.id ? 'active' : ''}`}
+              onClick={() => { setActiveTerminal(term.id); setActiveView('terminal') }}
               role="tab"
-              aria-selected={activeTerminal === term.id}
+              aria-selected={activeView === 'terminal' && activeTerminal === term.id}
             >
               <span className="terminal-tab-icon">$</span>
               <span>{term.label}</span>
@@ -74,12 +113,42 @@ export default function TerminalTabs({ cwd, isOpen }) {
               )}
             </div>
           ))}
+          <div
+            className={`terminal-tab problems-tab ${activeView === 'problems' ? 'active' : ''}`}
+            onClick={() => setActiveView('problems')}
+            role="tab"
+            aria-selected={activeView === 'problems'}
+          >
+            <span className="terminal-tab-icon">⚠</span>
+            <span>Problems</span>
+            {problems.length > 0 && (
+              <span className="terminal-problem-badge">{problems.length}</span>
+            )}
+          </div>
         </div>
 
         <div className="terminal-actions">
+          {profiles.length > 0 && (
+            <select
+              className="terminal-profile-select"
+              value=""
+              title="New terminal with a specific shell"
+              aria-label="Terminal profile"
+              onChange={(e) => {
+                const profileId = e.target.value
+                e.target.value = ''
+                if (profileId) createTerminal({ profileId })
+              }}
+            >
+              <option value="">Shell…</option>
+              {profiles.map((p) => (
+                <option key={p.id} value={p.id}>{p.label}</option>
+              ))}
+            </select>
+          )}
           <button
             className="terminal-action-btn"
-            onClick={createTerminal}
+            onClick={() => createTerminal()}
             title="New Terminal"
             aria-label="New terminal"
           >+</button>
@@ -88,14 +157,26 @@ export default function TerminalTabs({ cwd, isOpen }) {
 
       {/* Terminal instances */}
       <div className="terminal-content">
-        {terminals.map(term => (
-          <TerminalPane
-            key={term.id}
-            id={term.id}
-            cwd={cwd}
-            isActive={activeTerminal === term.id}
-          />
-        ))}
+        <div className={`terminal-instances ${activeView === 'terminal' ? '' : 'hidden'}`}>
+          {terminals.map(term => (
+            <TerminalPane
+              key={term.id}
+              id={term.id}
+              cwd={term.cwd || cwd}
+              profileId={term.profileId}
+              isActive={activeView === 'terminal' && activeTerminal === term.id}
+            />
+          ))}
+        </div>
+        {activeView === 'problems' && (
+          <div className="problems-wrapper">
+            <ProblemsPanel
+              problems={problems}
+              projectRoot={cwd}
+              onOpenFile={onOpenProblem}
+            />
+          </div>
+        )}
       </div>
     </div>
   )

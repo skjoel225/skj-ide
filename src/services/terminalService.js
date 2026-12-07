@@ -2,18 +2,24 @@
  * terminalService.js
  * Manages terminal sessions (PTY instances).
  * Communicates with Electron main via window.electronAPI.terminal
+ *
+ * Data/exit events are broadcast to every registered listener (one per
+ * TerminalPane). Listeners receive (id, payload) and can filter by id, so
+ * multiple terminals can be alive at the same time.
  */
 
 const api = window.electronAPI
-let dataCallback = null
-let exitCallback = null
 
-// Register global listeners once
+// A Set (not a single slot) so every terminal pane receives its own data.
+const dataListeners = new Set()
+const exitListeners = new Set()
+
+// Register global listeners once, then fan out to all subscribers.
 api.terminal.onData((id, data) => {
-  if (dataCallback) dataCallback(id, data)
+  for (const cb of dataListeners) cb(id, data)
 })
 api.terminal.onExit((id, code) => {
-  if (exitCallback) exitCallback(id, code)
+  for (const cb of exitListeners) cb(id, code)
 })
 
 export const terminalService = {
@@ -23,8 +29,20 @@ export const terminalService = {
    * @param {string} cwd - working directory
    * @returns {Promise<{success: boolean, shell: string}>}
    */
-  async create(id, cwd) {
-    return await api.terminal.create(id, cwd)
+  async create(id, cwd, profileId) {
+    return await api.terminal.create(id, cwd, profileId)
+  },
+
+  /**
+   * List shell profiles available on this machine
+   * @returns {Promise<Array<{id, label, shell, args}>>}
+   */
+  async profiles() {
+    try {
+      return (await api.terminal.profiles()) || []
+    } catch {
+      return []
+    }
   },
 
   /**
@@ -55,18 +73,22 @@ export const terminalService = {
   },
 
   /**
-   * Register global data handler (all sessions share this)
+   * Subscribe to output from every terminal.
    * @param {Function} cb - (id, data) => void
+   * @returns {Function} unsubscribe
    */
   onData(cb) {
-    dataCallback = cb
+    dataListeners.add(cb)
+    return () => dataListeners.delete(cb)
   },
 
   /**
-   * Register global exit handler
+   * Subscribe to process-exit events from every terminal.
    * @param {Function} cb - (id, exitCode) => void
+   * @returns {Function} unsubscribe
    */
   onExit(cb) {
-    exitCallback = cb
+    exitListeners.add(cb)
+    return () => exitListeners.delete(cb)
   },
 }

@@ -16,6 +16,8 @@ export default function TitleBar({
   autoSave,
   onToggleAutoSave,
   onOpenSettings,
+  onOpenCommandPalette,
+  onRunTask,
   theme,
   onThemeChange,
   onCollabCreate,
@@ -78,6 +80,11 @@ export default function TitleBar({
           
           {menuOpen && (
             <div className="menu-dropdown">
+              <div className="menu-entry" onClick={() => { onOpenCommandPalette(); setMenuOpen(false); }}>
+                <span>Command Palette...</span>
+                <span className="menu-shortcut">Ctrl+Shift+P</span>
+              </div>
+              <div className="menu-divider"></div>
               <div className="menu-entry" onClick={() => { onNewFile(); setMenuOpen(false); }}>
                 <span>New File...</span>
                 <span className="menu-shortcut">Ctrl+N</span>
@@ -105,7 +112,7 @@ export default function TitleBar({
                 {recentOpen && (
                   <div className="submenu-dropdown">
                     {recentProjects.length === 0 ? (
-                      <div className="menu-entry" style={{ color: '#aaa', cursor: 'default' }}>
+                      <div className="menu-entry" style={{ color: 'var(--text-muted)', cursor: 'default' }}>
                         <span>No recent projects</span>
                       </div>
                     ) : (
@@ -136,6 +143,10 @@ export default function TitleBar({
               <div className="menu-entry" onClick={() => { onToggleAutoSave(); setMenuOpen(false); }}>
                 <span>Auto Save</span>
                 <span className="menu-shortcut">{autoSave ? '✓' : ''}</span>
+              </div>
+              <div className="menu-entry" onClick={() => { onRunTask?.(); setMenuOpen(false); }}>
+                <span>Run Task...</span>
+                <span className="menu-shortcut">Ctrl+Shift+B</span>
               </div>
               <div 
                 className="menu-entry has-submenu" 

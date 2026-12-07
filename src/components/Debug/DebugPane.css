@@ -1,0 +1,293 @@
+.debug-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.debug-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.debug-status-badge {
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 10px;
+  text-transform: uppercase;
+  background: var(--bg-hover);
+}
+.debug-status-badge.running { color: #4ecdc4; }
+.debug-status-badge.paused { color: #f0a040; }
+
+.debug-pane-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.debug-start-row {
+  display: flex;
+  gap: 6px;
+  padding: 10px 10px 6px;
+}
+
+.debug-config-select {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 6px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  outline: none;
+}
+
+.debug-start-btn,
+.debug-stop-btn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+.debug-start-btn {
+  background: #2ea043;
+  color: #fff;
+}
+.debug-start-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.debug-stop-btn {
+  background: #c62828;
+  color: #fff;
+}
+
+.debug-hint {
+  padding: 4px 12px 10px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.debug-controls {
+  display: flex;
+  gap: 2px;
+  padding: 0 10px 8px;
+}
+.debug-controls button {
+  width: 28px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.debug-controls button:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.debug-controls button:disabled {
+  opacity: 0.35;
+}
+
+.debug-section-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.debug-reason {
+  font-weight: 400;
+  text-transform: none;
+  color: #f0a040;
+}
+.debug-count {
+  font-weight: 400;
+  opacity: 0.7;
+}
+
+.debug-callstack,
+.debug-variables,
+.debug-breakpoints {
+  display: flex;
+  flex-direction: column;
+  padding: 0 6px;
+}
+
+.debug-frame {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 3px 6px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  overflow: hidden;
+}
+.debug-frame:hover { background: var(--bg-hover); }
+.debug-frame.active { background: var(--bg-active, rgba(124, 106, 247, 0.18)); }
+.debug-frame-fn {
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.debug-frame-loc {
+  margin-left: auto;
+  color: var(--text-secondary);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.debug-scopes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 10px 4px;
+}
+.debug-scope {
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 10px;
+  color: var(--text-secondary);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  cursor: pointer;
+}
+.debug-scope.active {
+  color: #fff;
+  background: #5c4ad3;
+  border-color: #5c4ad3;
+}
+
+.debug-variable {
+  display: flex;
+  gap: 6px;
+  padding: 2px 6px;
+  font-family: 'JetBrains Mono', 'Cascadia Code', monospace;
+  font-size: 11px;
+  overflow: hidden;
+}
+.debug-var-name {
+  color: #61afef;
+  white-space: nowrap;
+}
+.debug-var-value {
+  color: #98c379;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.debug-var-value.type-string { color: #98c379; }
+.debug-var-value.type-number { color: #d19a66; }
+.debug-var-value.type-boolean { color: #c678dd; }
+.debug-var-value.type-object { color: #e5c07b; }
+
+.debug-breakpoint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+}
+.debug-breakpoint:hover { background: var(--bg-hover); }
+.debug-breakpoint-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e51400;
+  flex-shrink: 0;
+}
+.debug-breakpoint-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.debug-breakpoint-line { color: var(--text-secondary); font-size: 10px; }
+.debug-breakpoint-remove {
+  margin-left: auto;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  opacity: 0;
+}
+.debug-breakpoint:hover .debug-breakpoint-remove { opacity: 1; }
+.debug-breakpoint-remove:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+.debug-console {
+  margin: 0 8px;
+  padding: 6px;
+  min-height: 70px;
+  max-height: 180px;
+  overflow-y: auto;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  font-family: 'JetBrains Mono', 'Cascadia Code', monospace;
+  font-size: 11px;
+  line-height: 1.45;
+}
+.debug-console-line { white-space: pre-wrap; word-break: break-word; }
+.debug-console-line.level-error { color: #f05060; }
+.debug-console-line.level-stderr { color: #f0a040; }
+.debug-console-line.level-system { color: #7c6af7; }
+.debug-console-line.level-warning { color: #f0b060; }
+
+.debug-console-input {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 8px 10px;
+  padding: 4px 8px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+}
+.debug-console-input input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text-primary);
+  font-family: 'JetBrains Mono', 'Cascadia Code', monospace;
+  font-size: 11px;
+}
+.debug-prompt { color: #7c6af7; }
+
+.debug-clear {
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--text-secondary);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.debug-clear:hover { color: var(--text-primary); }
+
+.debug-empty {
+  padding: 3px 6px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  opacity: 0.75;
+}

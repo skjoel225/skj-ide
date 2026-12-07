@@ -42,17 +42,30 @@ class CollaborationService {
   }
 
   connect() {
-    if (this.socket) return;
-    
-    // Connect to the backend
-    const isDev = process.env.NODE_ENV === 'development' || !window.electronAPI;
+    if (this.socket) {
+      if (!this.socket.connected) this.socket.connect();
+      return this.socket;
+    }
+
+    // Connect to the backend. In dev the collaboration backend runs locally
+    // on port 3000 (started by `npm run dev`); the packaged app uses the
+    // hosted backend.
+    const isDev = (import.meta.env?.DEV ?? false) || !window.electronAPI;
     const BACKEND_URL = isDev ? 'http://localhost:3000' : 'https://skj-ide.onrender.com';
-    
+
     this.socket = io(BACKEND_URL);
 
     this.socket.on('connect', () => {
       this.isConnected = true;
       this.emitChange('status', 'connected');
+    });
+
+    this.socket.on('connect_error', (err) => {
+      this.isConnected = false;
+      this.emitChange(
+        'connect-error',
+        err?.message || 'Unable to reach the collaboration server'
+      );
     });
 
     this.socket.on('disconnect', () => {
@@ -261,41 +274,81 @@ class CollaborationService {
     return Math.random().toString(36).substring(2, 10).toUpperCase();
   }
 
-  createRoom(projectRoot, username) {
-    this.connect();
-    this.username = username;
+  /**
+   * Emit an event and wait for its acknowledgement, with a timeout and
+   * connection-error handling. Resolves with the server response or null.
+   * Without this, a missing/unreachable backend makes the UI hang forever.
+   */
+  emitWithAck(event, payload, timeoutMs = 6000) {
     return new Promise((resolve) => {
-      const code = this.generateCode();
-      this.socket.emit('create-room', { roomId: code, username }, (response) => {
-        if (response.success) {
-          this.isHost = true;
-          this.roomId = code;
-          this.guests.clear();
-          window.collaborationRoot = projectRoot;
-          this.emitChange('status', 'hosting');
-          resolve(code);
-        } else {
-          resolve(null);
+      if (!this.socket) {
+        resolve(null);
+        return;
+      }
+
+      let settled = false;
+      let timer = null;
+
+      const cleanup = () => {
+        if (timer) clearTimeout(timer);
+        if (this.socket) {
+          this.socket.off('connect_error', onFail);
+          this.socket.off('disconnect', onFail);
         }
+      };
+      const finish = (value) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(value);
+      };
+      const onFail = () => finish(null);
+
+      timer = setTimeout(() => finish(null), timeoutMs + 500);
+      this.socket.once('connect_error', onFail);
+      this.socket.once('disconnect', onFail);
+
+      this.socket.timeout(timeoutMs).emit(event, payload, (err, response) => {
+        if (err) {
+          finish(null);
+          return;
+        }
+        finish(response || null);
       });
     });
   }
 
-  joinRoom(code, username) {
+  async createRoom(projectRoot, username) {
     this.connect();
     this.username = username;
-    return new Promise((resolve) => {
-      this.socket.emit('join-room', { roomId: code, username }, (response) => {
-        if (response.success) {
-          this.isHost = false;
-          this.roomId = code;
-          this.emitChange('status', 'joined');
-          resolve(true);
-        } else {
-          resolve(false);
-        }
-      });
-    });
+    const code = this.generateCode();
+
+    const response = await this.emitWithAck('create-room', { roomId: code, username });
+
+    if (response && response.success) {
+      this.isHost = true;
+      this.roomId = code;
+      this.guests.clear();
+      window.collaborationRoot = projectRoot;
+      this.emitChange('status', 'hosting');
+      return code;
+    }
+    return null;
+  }
+
+  async joinRoom(code, username) {
+    this.connect();
+    this.username = username;
+
+    const response = await this.emitWithAck('join-room', { roomId: code, username });
+
+    if (response && response.success) {
+      this.isHost = false;
+      this.roomId = code;
+      this.emitChange('status', 'joined');
+      return true;
+    }
+    return false;
   }
 
   leaveRoom() {

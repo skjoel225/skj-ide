@@ -8,12 +8,14 @@
   },
   "main": "electron/main.js",
   "scripts": {
-    "dev": "concurrently \"npm run dev:vite\" \"npm run dev:electron\"",
+    "dev": "concurrently \"npm run dev:vite\" \"npm run dev:electron\" \"npm run dev:backend\"",
     "dev:vite": "vite",
     "dev:electron": "wait-on http://localhost:5173 && electron .",
+    "dev:backend": "node backend/src/server.js",
     "build": "vite build && electron-builder",
     "build:vite": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "postinstall": "node scripts/patch-node-pty.js"
   },
   "keywords": [
     "ide",
@@ -43,6 +45,7 @@
     "emmet-monaco-es": "^5.7.0",
     "extract-zip": "^2.0.1",
     "node-pty": "^1.0.0",
+    "prettier": "^3.10.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-markdown": "^10.1.0",

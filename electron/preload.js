@@ -33,7 +33,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   fs: {
     readDir: (dirPath) => ipcRenderer.invoke('fs:readDir', dirPath),
     readFile: (filePath) => ipcRenderer.invoke('fs:readFile', filePath),
-    writeFile: (filePath, content) => ipcRenderer.invoke('fs:writeFile', filePath, content),
+    writeFile: (filePath, content, options) => ipcRenderer.invoke('fs:writeFile', filePath, content, options),
     createFile: (filePath) => ipcRenderer.invoke('fs:createFile', filePath),
     createFolder: (folderPath) => ipcRenderer.invoke('fs:createFolder', folderPath),
     rename: (oldPath, newPath) => ipcRenderer.invoke('fs:rename', oldPath, newPath),
@@ -42,13 +42,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
     stat: (targetPath) => ipcRenderer.invoke('fs:stat', targetPath),
     watchDir: (dirPath) => ipcRenderer.invoke('fs:watchDir', dirPath),
     unwatchDir: (dirPath) => ipcRenderer.invoke('fs:unwatchDir', dirPath),
-    search: (dirPath, query) => ipcRenderer.invoke('fs:search', dirPath, query),
+    search: (dirPath, query, options) => ipcRenderer.invoke('fs:search', dirPath, query, options),
+    replace: (dirPath, query, replacement, options) => ipcRenderer.invoke('fs:replace', dirPath, query, replacement, options),
     onFileChange: (cb) => ipcRenderer.on('fs:fileChange', (_, event) => cb(event)),
   },
 
   // ─── Terminal ──────────────────────────────────────────────────
   terminal: {
-    create: (id, cwd) => ipcRenderer.invoke('terminal:create', id, cwd),
+    create: (id, cwd, profileId) => ipcRenderer.invoke('terminal:create', id, cwd, profileId),
+    profiles: () => ipcRenderer.invoke('terminal:profiles'),
     input: (id, data) => ipcRenderer.send('terminal:input', id, data),
     resize: (id, cols, rows) => ipcRenderer.invoke('terminal:resize', id, cols, rows),
     kill: (id) => ipcRenderer.invoke('terminal:kill', id),
@@ -103,6 +105,56 @@ contextBridge.exposeInMainWorld('electronAPI', {
     onError: (cb) => ipcRenderer.on('update:error', (_, err) => cb(err)),
     onProgress: (cb) => ipcRenderer.on('update:progress', (_, progressObj) => cb(progressObj)),
     onDownloaded: (cb) => ipcRenderer.on('update:downloaded', (_, info) => cb(info)),
+  },
+
+  // ─── Git ──────────────────────────────────────────────────────────
+  git: {
+    isRepo: (projectRoot) => ipcRenderer.invoke('git:isRepo', projectRoot),
+    status: (projectRoot) => ipcRenderer.invoke('git:status', projectRoot),
+    stage: (projectRoot, paths) => ipcRenderer.invoke('git:stage', projectRoot, paths),
+    unstage: (projectRoot, paths) => ipcRenderer.invoke('git:unstage', projectRoot, paths),
+    stageAll: (projectRoot) => ipcRenderer.invoke('git:stageAll', projectRoot),
+    unstageAll: (projectRoot) => ipcRenderer.invoke('git:unstageAll', projectRoot),
+    commit: (projectRoot, message, options) => ipcRenderer.invoke('git:commit', projectRoot, message, options),
+    diff: (projectRoot, filePath, options) => ipcRenderer.invoke('git:diff', projectRoot, filePath, options),
+    log: (projectRoot, limit) => ipcRenderer.invoke('git:log', projectRoot, limit),
+    showFile: (projectRoot, filePath, rev) => ipcRenderer.invoke('git:showFile', projectRoot, filePath, rev),
+    branches: (projectRoot) => ipcRenderer.invoke('git:branches', projectRoot),
+    checkout: (projectRoot, branch, options) => ipcRenderer.invoke('git:checkout', projectRoot, branch, options),
+    init: (projectRoot) => ipcRenderer.invoke('git:init', projectRoot),
+    pull: (projectRoot) => ipcRenderer.invoke('git:pull', projectRoot),
+    push: (projectRoot) => ipcRenderer.invoke('git:push', projectRoot),
+    fetch: (projectRoot) => ipcRenderer.invoke('git:fetch', projectRoot),
+  },
+
+  // ─── Formatter ────────────────────────────────────────────────────
+  format: {
+    document: (payload) => ipcRenderer.invoke('format:document', payload),
+    canFormat: (filePath, language) => ipcRenderer.invoke('format:canFormat', filePath, language),
+    supportedExtensions: () => ipcRenderer.invoke('format:supportedExtensions'),
+  },
+
+  // ─── Linter ───────────────────────────────────────────────────────
+  lint: {
+    document: (payload) => ipcRenderer.invoke('lint:document', payload),
+  },
+
+  // ─── Debugger ─────────────────────────────────────────────────────
+  debug: {
+    getConfigs: (cwd) => ipcRenderer.invoke('debug:getConfigs', cwd),
+    start: (payload) => ipcRenderer.invoke('debug:start', payload),
+    attach: (payload) => ipcRenderer.invoke('debug:attach', payload),
+    setBreakpoints: (filePath, lines) => ipcRenderer.invoke('debug:setBreakpoints', filePath, lines),
+    resume: () => ipcRenderer.invoke('debug:resume'),
+    pause: () => ipcRenderer.invoke('debug:pause'),
+    stepOver: () => ipcRenderer.invoke('debug:stepOver'),
+    stepInto: () => ipcRenderer.invoke('debug:stepInto'),
+    stepOut: () => ipcRenderer.invoke('debug:stepOut'),
+    properties: (objectId) => ipcRenderer.invoke('debug:properties', objectId),
+    evaluate: (expression, callFrameId) => ipcRenderer.invoke('debug:evaluate', expression, callFrameId),
+    stop: () => ipcRenderer.invoke('debug:stop'),
+    onEvent: (cb) => ipcRenderer.on('debug:event', (_, event) => cb(event)),
+    removeAllListeners: () => ipcRenderer.removeAllListeners('debug:event'),
   },
 
   // ─── Extensions ───────────────────────────────────────────────────

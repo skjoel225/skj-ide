@@ -84,7 +84,7 @@
   flex: 1;
   padding: 15px;
   overflow-y: auto;
-  background: #1e1e1e;
+  background: var(--bg-secondary);
 }
 
 /* Task List */
@@ -148,7 +148,7 @@
 
 .step-agent.badge {
   font-size: 10px;
-  background: #333;
+  background: var(--bg-hover);
   padding: 2px 6px;
   border-radius: 10px;
   text-transform: uppercase;
@@ -200,7 +200,7 @@
 .log-container {
   font-family: 'Consolas', monospace;
   font-size: 11px;
-  color: #ccc;
+  color: var(--text-secondary);
   display: flex;
   flex-direction: column;
   gap: 4px;

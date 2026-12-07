@@ -1,0 +1,359 @@
+.sc-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+}
+
+.sc-pane-header {
+  height: var(--sidebar-header-height, 35px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--spacing-md);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.sc-header-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.sc-icon-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 13px;
+  padding: 2px 5px;
+  border-radius: var(--radius-sm);
+  line-height: 1;
+}
+
+.sc-icon-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.sc-pane-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0 var(--spacing-md) var(--spacing-md);
+  gap: 8px;
+}
+
+.sc-empty,
+.sc-empty-small {
+  color: var(--text-muted);
+  font-size: 12px;
+  padding: 8px 4px;
+}
+
+.sc-not-repo {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.sc-primary-btn {
+  background: var(--brand-primary);
+  color: #fff;
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 6px 12px;
+  font-size: 12px;
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.sc-primary-btn:hover {
+  filter: brightness(1.1);
+}
+
+.sc-primary-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.sc-primary-btn.small {
+  padding: 4px 8px;
+  font-size: 11px;
+}
+
+.sc-branch-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.sc-branch-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg-deepest);
+  border: 1px solid var(--surface-border);
+  color: var(--text-primary);
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+  font-size: 12px;
+  cursor: pointer;
+  min-width: 0;
+  flex: 1;
+}
+
+.sc-branch-btn:hover {
+  border-color: var(--brand-primary);
+}
+
+.sc-branch-icon {
+  color: var(--brand-primary);
+}
+
+.sc-branch-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sc-sync-count {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.sc-sync-actions {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.sc-branch-menu {
+  background: var(--bg-deepest);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-sm);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.sc-branch-menu-title {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-muted);
+}
+
+.sc-branch-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 140px;
+  overflow-y: auto;
+}
+
+.sc-branch-item {
+  text-align: left;
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 12px;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.sc-branch-item:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.sc-branch-item.current {
+  color: var(--brand-primary);
+}
+
+.sc-new-branch {
+  display: flex;
+  gap: 6px;
+}
+
+.sc-new-branch input {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-secondary);
+  border: 1px solid var(--surface-border);
+  color: var(--text-primary);
+  border-radius: var(--radius-sm);
+  padding: 4px 6px;
+  font-size: 12px;
+  outline: none;
+}
+
+.sc-new-branch input:focus {
+  border-color: var(--brand-primary);
+}
+
+.sc-commit-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.sc-commit-input {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  min-height: 54px;
+  background: var(--bg-deepest);
+  border: 1px solid var(--surface-border);
+  color: var(--text-primary);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  outline: none;
+}
+
+.sc-commit-input:focus {
+  border-color: var(--brand-primary);
+}
+
+.sc-error {
+  color: var(--text-error);
+  background: rgba(255, 107, 107, 0.1);
+  border: 1px solid rgba(255, 107, 107, 0.35);
+  border-radius: var(--radius-sm);
+  padding: 5px 8px;
+  font-size: 11px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.sc-info {
+  color: #4caf50;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.sc-lists {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sc-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.sc-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--text-muted);
+  padding: 4px 2px;
+  position: sticky;
+  top: 0;
+  background: var(--bg-secondary);
+  z-index: 1;
+}
+
+.sc-count {
+  color: var(--text-secondary);
+  background: var(--bg-hover);
+  border-radius: 8px;
+  padding: 0 5px;
+  margin-left: 4px;
+  font-size: 10px;
+}
+
+.sc-file-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px;
+  border-radius: var(--radius-sm);
+  cursor: default;
+}
+
+.sc-file-row:hover {
+  background: var(--bg-hover);
+}
+
+.sc-file-status {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  width: 14px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.status-modified { color: #e2b93d; }
+.status-added { color: #4caf50; }
+.status-deleted { color: #e05252; }
+.status-renamed { color: #4a9eff; }
+.status-copied { color: #4a9eff; }
+.status-conflicted { color: #ff6b6b; }
+.status-untracked { color: #4caf50; }
+
+.sc-file-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sc-file-name:hover {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+
+.sc-file-actions {
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  flex-shrink: 0;
+}
+
+.sc-file-row:hover .sc-file-actions {
+  opacity: 1;
+}
+
+.sc-file-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 12px;
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  line-height: 1;
+}
+
+.sc-file-btn:hover {
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+}

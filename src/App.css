@@ -142,6 +142,77 @@
   background: var(--bg-base);
 }
 
+/* ─── Split editor ───────────────────────────────────────── */
+.editor-groups {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.editor-group {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.editor-group.secondary {
+  border-left: 1px solid var(--surface-border);
+}
+
+.split-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  background: var(--bg-deep);
+  border-bottom: 1px solid var(--surface-border);
+  flex-shrink: 0;
+}
+
+.split-select {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-secondary);
+  border: 1px solid var(--surface-border);
+  color: var(--text-primary);
+  border-radius: 4px;
+  padding: 3px 6px;
+  font-size: 12px;
+  outline: none;
+}
+
+.split-select:focus {
+  border-color: var(--brand-primary);
+}
+
+.split-close {
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 16px;
+  padding: 0 6px;
+  border-radius: 4px;
+  line-height: 1;
+}
+
+.split-close:hover {
+  color: var(--text-error);
+  background: var(--bg-hover);
+}
+
+.split-placeholder {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
 /* ─── Dialog ─────────────────────────────────────────────── */
 .dialog-overlay {
   position: fixed;
@@ -242,4 +313,64 @@
   background-color: var(--bg-primary);
   border-left: 1px solid var(--border-color);
   height: 100%;
+}
+
+/* Multi-root workspace */
+.workspace-roots {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+.workspace-root {
+  display: flex;
+  flex-direction: column;
+}
+.workspace-root + .workspace-root {
+  border-top: 1px solid var(--border-color);
+}
+.workspace-root-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  color: var(--text-secondary);
+  background: var(--bg-secondary);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+/* Debug toolbar (floating above the editor) */
+.debug-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 10px;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-color);
+}
+.debug-toolbar-status {
+  margin-right: 8px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.debug-toolbar-status.paused { color: #f0a040; }
+.debug-toolbar-status.running { color: #4ecdc4; }
+.debug-toolbar button {
+  width: 26px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.debug-toolbar button:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.debug-toolbar button:disabled {
+  opacity: 0.35;
 }
