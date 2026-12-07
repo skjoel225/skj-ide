@@ -95,6 +95,7 @@ app.whenReady().then(() => {
   agentService.setMainWindow(win)
   permissionService.setMainWindow(win)
   updateManager.setMainWindow(win)
+  updateManager.start()
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

@@ -176,6 +176,10 @@ export default function TitleBar({
                 <span>Preferences</span>
                 <span className="menu-shortcut">›</span>
               </div>
+              <div className="menu-entry" onClick={() => { api?.updater?.check?.(); setMenuOpen(false); }}>
+                <span>Check for Updates...</span>
+                <span className="menu-shortcut"></span>
+              </div>
               <div className="menu-divider"></div>
               <div className="menu-entry" onClick={() => { api.window.close(); setMenuOpen(false); }}>
                 <span>Exit</span>

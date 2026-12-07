@@ -1,5 +1,5 @@
 const { autoUpdater } = require('electron-updater');
-const { ipcMain } = require('electron');
+const { app, ipcMain } = require('electron');
 
 class UpdateManager {
   constructor() {
@@ -49,6 +49,26 @@ class UpdateManager {
 
   setMainWindow(window) {
     this.mainWindow = window;
+  }
+
+  // Check for updates automatically once the app starts (packaged builds only).
+  // A first check runs shortly after launch, then every 4 hours.
+  start() {
+    if (!app.isPackaged) return;
+    if (this.started) return;
+    this.started = true;
+
+    const runCheck = () => {
+      autoUpdater.checkForUpdatesAndNotify().catch((err) => {
+        this.notify('update:error', err && err.message ? err.message : String(err));
+      });
+    };
+
+    this.startupTimer = setTimeout(runCheck, 5000);
+    this.periodicTimer = setInterval(runCheck, 4 * 60 * 60 * 1000);
+
+    if (this.startupTimer.unref) this.startupTimer.unref();
+    if (this.periodicTimer.unref) this.periodicTimer.unref();
   }
 
   notify(channel, data) {
