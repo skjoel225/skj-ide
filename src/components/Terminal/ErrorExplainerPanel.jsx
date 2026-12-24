@@ -631,12 +631,11 @@ export default function ErrorExplainerPanel({ projectRoot, terminals = [], onEnt
                 : 'Configurez votre clé API Groq'}
             </div>
             <p className="ee-setup-text">
-              SKJ IDE détecte les erreurs du terminal et demande à <strong>Groq</strong> de les
-              traduire et de vous expliquer comment les corriger, en français.
+              Les erreurs du terminal sont traduites et expliquées en français par{' '}
+              <strong>Groq</strong>.
             </p>
             <p className="ee-setup-text muted">
-              Votre clé personnelle est stockée localement et chiffrée sur cet ordinateur, jamais
-              intégrée à l’application.
+              Votre clé personnelle est stockée localement et chiffrée sur cet ordinateur.
             </p>
 
             <div className="ee-field-row">
