@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import AudioPanel from '../Collaboration/AudioPanel'
+import BrandMark from '../common/BrandMark'
+import Icon from '../common/Icon'
 import './TitleBar.css'
 
 const api = window.electronAPI
@@ -59,8 +61,8 @@ export default function TitleBar({
       {/* Left: Logo + App name + Menu */}
       <div className="titlebar-left">
         <div className="titlebar-logo">
-          <span className="logo-icon">⬡</span>
-          <span className="logo-text gradient-text">SKJ IDE</span>
+          <BrandMark size={17} className="logo-mark" />
+          <span className="logo-text">SKJ <span className="logo-text-sub">IDE</span></span>
         </div>
         
         {/* Menu Bar */}
@@ -142,7 +144,7 @@ export default function TitleBar({
               <div className="menu-divider"></div>
               <div className="menu-entry" onClick={() => { onToggleAutoSave(); setMenuOpen(false); }}>
                 <span>Auto Save</span>
-                <span className="menu-shortcut">{autoSave ? '✓' : ''}</span>
+                <span className="menu-shortcut">{autoSave ? <Icon name="check" size={12} /> : ''}</span>
               </div>
               <div className="menu-entry" onClick={() => { onRunTask?.(); setMenuOpen(false); }}>
                 <span>Run Task...</span>
@@ -159,15 +161,15 @@ export default function TitleBar({
                   <div className="submenu-dropdown">
                     <div className="menu-entry" onClick={() => { onThemeChange('dark'); setMenuOpen(false); setThemeOpen(false); }}>
                       <span>Dark</span>
-                      <span className="menu-shortcut">{theme === 'dark' ? '✓' : ''}</span>
+                      <span className="menu-shortcut">{theme === 'dark' ? <Icon name="check" size={12} /> : ''}</span>
                     </div>
                     <div className="menu-entry" onClick={() => { onThemeChange('light'); setMenuOpen(false); setThemeOpen(false); }}>
                       <span>Light</span>
-                      <span className="menu-shortcut">{theme === 'light' ? '✓' : ''}</span>
+                      <span className="menu-shortcut">{theme === 'light' ? <Icon name="check" size={12} /> : ''}</span>
                     </div>
                     <div className="menu-entry" onClick={() => { onThemeChange('synthwave'); setMenuOpen(false); setThemeOpen(false); }}>
                       <span>Synthwave</span>
-                      <span className="menu-shortcut">{theme === 'synthwave' ? '✓' : ''}</span>
+                      <span className="menu-shortcut">{theme === 'synthwave' ? <Icon name="check" size={12} /> : ''}</span>
                     </div>
                   </div>
                 )}

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import DiffViewer from './DiffViewer';
+import Icon from '../common/Icon';
 import './SourceControlPane.css';
 
 const api = window.electronAPI;
@@ -34,7 +35,7 @@ function FileRow({ file, actionLabel, actionTitle, onAction, onOpen, onDiff }) {
           title="Open changes (diff)"
           onClick={onDiff}
         >
-          ↔
+          <Icon name="diff" size={12} />
         </button>
         <button
           className="sc-file-btn"
@@ -219,7 +220,7 @@ export default function SourceControlPane({ projectRoot, onOpenFile }) {
                 onClick={() => setShowBranches((v) => !v)}
                 title="Current branch — click to switch"
               >
-                <span className="sc-branch-icon">⑂</span>
+                <span className="sc-branch-icon"><Icon name="gitBranch" size={13} strokeWidth={1.5} /></span>
                 <span className="sc-branch-name">{status.branch || 'detached'}</span>
                 {(status.ahead > 0 || status.behind > 0) && (
                   <span className="sc-sync-count">
@@ -229,8 +230,8 @@ export default function SourceControlPane({ projectRoot, onOpenFile }) {
                 )}
               </button>
               <div className="sc-sync-actions">
-                <button className="sc-icon-btn" title="Pull" onClick={() => handleSync('pull')}>↓</button>
-                <button className="sc-icon-btn" title="Push" onClick={() => handleSync('push')}>↑</button>
+                <button className="sc-icon-btn" title="Pull" onClick={() => handleSync('pull')}><Icon name="arrowDown" size={13} /></button>
+                <button className="sc-icon-btn" title="Push" onClick={() => handleSync('push')}><Icon name="arrowUp" size={13} /></button>
               </div>
             </div>
 
@@ -244,7 +245,8 @@ export default function SourceControlPane({ projectRoot, onOpenFile }) {
                       className={`sc-branch-item ${b.current ? 'current' : ''}`}
                       onClick={() => handleCheckout(b.name)}
                     >
-                      {b.current ? '✓ ' : ''}{b.name}
+                      {b.current ? <Icon name="check" size={12} strokeWidth={1.7} /> : null}
+                      <span className="truncate">{b.name}</span>
                     </button>
                   ))}
                 </div>

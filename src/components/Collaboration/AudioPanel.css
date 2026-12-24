@@ -40,28 +40,30 @@
 }
 
 .audio-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
   background: transparent;
   border: none;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
   cursor: pointer;
-  font-size: 14px;
-  padding: 2px;
-  opacity: 0.8;
-  transition: opacity 0.2s, transform 0.1s;
 }
-
 .audio-icon-btn:hover {
-  opacity: 1;
-  transform: scale(1.1);
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 .audio-icon-btn.muted {
-  color: #f44336;
+  color: var(--text-error);
 }
 
 .audio-indicator.pulse {
-  width: 8px;
-  height: 8px;
-  background-color: #4caf50;
+  width: 7px;
+  height: 7px;
+  background-color: var(--text-success);
   border-radius: 50%;
   animation: audio-pulse 1.5s infinite;
 }

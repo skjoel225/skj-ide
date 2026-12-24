@@ -1,16 +1,50 @@
 .terminal-panel {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: var(--terminal-height);
   background: var(--terminal-bg);
   border-top: 1px solid var(--surface-border);
   flex-shrink: 0;
-  resize: vertical;
-  min-height: 100px;
-  max-height: 60vh;
+  min-height: 110px;
+  max-height: calc(100vh - 150px);
 }
 
-/* ─── Terminal Tab Bar ───────────────────────────────────── */
+/* Poignée de redimensionnement du panneau (bord supérieur) */
+.terminal-resize-handle {
+  position: absolute;
+  top: -4px;
+  left: 0;
+  right: 0;
+  height: 8px;
+  z-index: 30;
+  cursor: ns-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.terminal-resize-handle::after {
+  content: '';
+  width: 100%;
+  height: 2px;
+  background: transparent;
+  transition: background var(--transition-fast);
+}
+.terminal-resize-handle:hover::after,
+.terminal-resize-handle.dragging::after {
+  background: var(--brand-primary);
+}
+.terminal-panel.resizing {
+  user-select: none;
+}
+
+body.is-resizing-vertical,
+body.is-resizing-vertical * {
+  cursor: ns-resize !important;
+  user-select: none !important;
+}
+
+/* ─── Barre d'onglets ────────────────────────────────────── */
 .terminal-tabbar {
   height: var(--terminal-tab-height);
   display: flex;
@@ -31,57 +65,71 @@
 .terminal-tabs-scroll::-webkit-scrollbar { display: none; }
 
 .terminal-tab {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 12px;
-  font-size: var(--font-size-sm);
+  padding: 0 11px;
+  font-size: 12px;
   color: var(--text-muted);
   cursor: pointer;
-  border-right: 1px solid var(--surface-border);
-  transition: all var(--transition-fast);
+  border-bottom: 2px solid transparent;
+  transition: color var(--transition-fast), background var(--transition-fast),
+    border-color var(--transition-fast);
   white-space: nowrap;
-  min-width: 100px;
+  min-width: 0;
 }
 .terminal-tab:hover {
-  background: var(--bg-hover);
   color: var(--text-secondary);
+  background: var(--bg-hover);
 }
 .terminal-tab.active {
-  background: var(--terminal-bg);
   color: var(--text-primary);
-  border-top: 1px solid var(--brand-primary);
+  border-bottom-color: var(--brand-primary);
+  background: var(--terminal-bg);
 }
 
 .terminal-tab-icon {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--brand-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.terminal-tab:hover .terminal-tab-icon,
+.terminal-tab.active .terminal-tab-icon {
+  color: inherit;
 }
 
 .terminal-tab-close {
-  font-size: 15px;
-  color: var(--text-muted);
-  border-radius: 3px;
   width: 16px;
   height: 16px;
   display: flex;
   align-items: center;
   justify-content: center;
+  border-radius: 3px;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--text-muted);
   opacity: 0;
-  transition: all var(--transition-fast);
+  transition: background var(--transition-fast), color var(--transition-fast),
+    opacity var(--transition-fast);
 }
-.terminal-tab:hover .terminal-tab-close { opacity: 1; }
+.terminal-tab:hover .terminal-tab-close,
+.terminal-tab.active .terminal-tab-close {
+  opacity: 1;
+}
 .terminal-tab-close:hover {
   background: var(--bg-active);
-  color: var(--text-error);
+  color: var(--text-primary);
 }
 
-/* Actions (+ button) */
+/* Actions (profil + bouton +) */
 .terminal-actions {
   display: flex;
   align-items: center;
-  padding: 0 8px;
+  gap: 4px;
+  padding: 0 6px;
   flex-shrink: 0;
 }
 
@@ -92,10 +140,7 @@
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-sm);
-  color: var(--text-secondary);
-  font-size: 18px;
-  line-height: 1;
-  transition: all var(--transition-fast);
+  color: var(--text-muted);
 }
 .terminal-action-btn:hover {
   background: var(--bg-hover);
@@ -104,11 +149,10 @@
 
 .terminal-profile-select {
   height: 22px;
-  margin-right: 4px;
   padding: 0 4px;
-  background: var(--bg-secondary);
+  background: var(--bg-elevated);
   color: var(--text-secondary);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--surface-border);
   border-radius: var(--radius-sm);
   font-size: 11px;
   outline: none;
@@ -116,12 +160,13 @@
 }
 .terminal-profile-select:hover {
   color: var(--text-primary);
-  border-color: var(--border-hover);
+  border-color: var(--surface-border-strong);
 }
 
-/* Content area */
+/* ─── Contenu ────────────────────────────────────────────── */
 .terminal-content {
   flex: 1;
+  min-height: 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -144,17 +189,15 @@
   overflow: hidden;
 }
 
-.problems-tab {
-  border-left: 1px solid var(--surface-border);
-}
-
 .terminal-problem-badge {
-  background: rgba(224, 82, 82, 0.25);
-  color: #ff8080;
+  background: rgba(224, 108, 117, 0.16);
+  color: var(--text-error);
   border-radius: 8px;
   padding: 0 5px;
   font-size: 10px;
-  margin-left: 2px;
+  font-weight: 600;
+  line-height: 15px;
+  margin-left: 1px;
 }
 
 .error-explainer-wrapper {
@@ -168,10 +211,12 @@
 }
 
 .terminal-error-badge {
-  background: rgba(124, 106, 247, 0.28);
-  color: #c7bdff;
+  background: var(--accent-soft);
+  color: var(--text-accent);
   border-radius: 8px;
   padding: 0 5px;
   font-size: 10px;
-  margin-left: 2px;
+  font-weight: 600;
+  line-height: 15px;
+  margin-left: 1px;
 }

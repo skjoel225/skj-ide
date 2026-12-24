@@ -2,12 +2,22 @@ import React, { useState, useCallback, useEffect } from 'react'
 import TerminalPane from './TerminalPane'
 import ProblemsPanel from './ProblemsPanel'
 import ErrorExplainerPanel from './ErrorExplainerPanel'
+import Icon from '../common/Icon'
 import { terminalService } from '../../services/terminalService'
 import './TerminalTabs.css'
 
 let nextId = 1
 
-export default function TerminalTabs({ cwd, isOpen, problems = [], onOpenProblem }) {
+export default function TerminalTabs({
+  cwd,
+  isOpen,
+  height = 240,
+  isResizing = false,
+  onResizeStart,
+  onResizeReset,
+  problems = [],
+  onOpenProblem,
+}) {
   const [terminals, setTerminals] = useState([
     { id: 'term-1', label: 'Terminal 1' }
   ])
@@ -94,7 +104,20 @@ export default function TerminalTabs({ cwd, isOpen, problems = [], onOpenProblem
   if (!isOpen) return null
 
   return (
-    <div className="terminal-panel">
+    <div
+      className={`terminal-panel ${isResizing ? 'resizing' : ''}`}
+      style={{ height: `${height}px` }}
+    >
+      {/* Poignée de redimensionnement (glisser vers le haut / le bas) */}
+      <div
+        className={`terminal-resize-handle ${isResizing ? 'dragging' : ''}`}
+        onMouseDown={onResizeStart}
+        onDoubleClick={onResizeReset}
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Redimensionner le panneau du terminal"
+        title="Glisser pour redimensionner — double-clic pour réinitialiser"
+      />
       {/* Terminal tab bar */}
       <div className="terminal-tabbar">
         <div className="terminal-tabs-scroll">
@@ -106,7 +129,7 @@ export default function TerminalTabs({ cwd, isOpen, problems = [], onOpenProblem
               role="tab"
               aria-selected={activeView === 'terminal' && activeTerminal === term.id}
             >
-              <span className="terminal-tab-icon">$</span>
+              <span className="terminal-tab-icon"><Icon name="terminal" size={13} strokeWidth={1.5} /></span>
               <span>{term.label}</span>
               {terminals.length > 1 && (
                 <button
@@ -124,7 +147,7 @@ export default function TerminalTabs({ cwd, isOpen, problems = [], onOpenProblem
             role="tab"
             aria-selected={activeView === 'problems'}
           >
-            <span className="terminal-tab-icon">⚠</span>
+            <span className="terminal-tab-icon"><Icon name="warning" size={12} strokeWidth={1.5} /></span>
             <span>Problems</span>
             {problems.length > 0 && (
               <span className="terminal-problem-badge">{problems.length}</span>
@@ -137,7 +160,7 @@ export default function TerminalTabs({ cwd, isOpen, problems = [], onOpenProblem
             aria-selected={activeView === 'errors'}
             title="Erreurs du terminal traduites et expliquées en français par Groq"
           >
-            <span className="terminal-tab-icon">✦</span>
+            <span className="terminal-tab-icon"><Icon name="sparkle" size={12} strokeWidth={1.5} /></span>
             <span>Erreurs IA</span>
             {errorCount > 0 && (
               <span className="terminal-error-badge">{errorCount}</span>
@@ -169,7 +192,7 @@ export default function TerminalTabs({ cwd, isOpen, problems = [], onOpenProblem
             onClick={() => createTerminal()}
             title="New Terminal"
             aria-label="New terminal"
-          >+</button>
+          ><Icon name="plus" size={15} strokeWidth={1.6} /></button>
         </div>
       </div>
 

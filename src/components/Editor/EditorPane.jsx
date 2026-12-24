@@ -7,6 +7,7 @@ import { editorService } from '../../services/editorService'
 import { commandService } from '../../services/commandService'
 import { snippetService } from '../../services/snippetService'
 import { DEFAULT_SETTINGS } from '../../services/settingsService'
+import BrandMark from '../common/BrandMark'
 import './EditorPane.css'
 
 // Monaco's TypeScript worker decides between JS and TS from the model URI
@@ -483,9 +484,13 @@ export default function EditorPane({ activeTab, tabs, onChange, onCursorChange, 
     return (
       <div className="editor-welcome">
         <div className="editor-welcome-content">
-          <div className="editor-welcome-logo">⬡</div>
-          <h1 className="editor-welcome-title gradient-text">SKJ IDE</h1>
-          <p className="editor-welcome-sub">Open a folder to get started</p>
+          <div className="editor-welcome-logo">
+            <BrandMark size={52} />
+          </div>
+          <h1 className="editor-welcome-title">SKJ IDE</h1>
+          <p className="editor-welcome-sub">
+            {projectRoot ? 'Select a file in the Explorer to start editing' : 'Open a folder to get started'}
+          </p>
           <div className="editor-welcome-hints">
             <div className="hint-item"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>P</kbd> Command Palette</div>
             <div className="hint-item"><kbd>Ctrl</kbd><kbd>P</kbd> Quick Open</div>

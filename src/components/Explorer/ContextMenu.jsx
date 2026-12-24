@@ -1,26 +1,27 @@
 import React, { useEffect, useRef } from 'react'
+import Icon from '../common/Icon'
 import './ContextMenu.css'
 
 const MENU_ITEMS_FILE = [
-  { id: 'open', label: 'Open', icon: '📂' },
-  { id: 'rename', label: 'Rename', icon: '✏️' },
-  { id: 'delete', label: 'Delete', icon: '🗑️', danger: true },
+  { id: 'open', label: 'Open', icon: 'folderOpen' },
+  { id: 'rename', label: 'Rename', icon: 'edit' },
+  { id: 'delete', label: 'Delete', icon: 'trash', danger: true },
   { type: 'separator' },
-  { id: 'copy-path', label: 'Copy Path', icon: '📋' },
+  { id: 'copy-path', label: 'Copy Path', icon: 'copy' },
   { type: 'separator' },
-  { id: 'new-file', label: 'New File', icon: '📄' },
-  { id: 'new-folder', label: 'New Folder', icon: '📁' },
+  { id: 'new-file', label: 'New File', icon: 'filePlus' },
+  { id: 'new-folder', label: 'New Folder', icon: 'folderPlus' },
 ]
 
 const MENU_ITEMS_DIR = [
-  { id: 'new-file', label: 'New File', icon: '📄' },
-  { id: 'new-folder', label: 'New Folder', icon: '📁' },
+  { id: 'new-file', label: 'New File', icon: 'filePlus' },
+  { id: 'new-folder', label: 'New Folder', icon: 'folderPlus' },
   { type: 'separator' },
-  { id: 'rename', label: 'Rename', icon: '✏️' },
-  { id: 'delete', label: 'Delete', icon: '🗑️', danger: true },
+  { id: 'rename', label: 'Rename', icon: 'edit' },
+  { id: 'delete', label: 'Delete', icon: 'trash', danger: true },
   { type: 'separator' },
-  { id: 'copy-path', label: 'Copy Path', icon: '📋' },
-  { id: 'refresh', label: 'Refresh', icon: '🔄' },
+  { id: 'copy-path', label: 'Copy Path', icon: 'copy' },
+  { id: 'refresh', label: 'Refresh', icon: 'refresh' },
 ]
 
 export default function ContextMenu({ x, y, node, onAction, onClose }) {
@@ -69,7 +70,7 @@ export default function ContextMenu({ x, y, node, onAction, onClose }) {
             onClick={() => { onAction(item.id, node); onClose() }}
             role="menuitem"
           >
-            <span className="context-icon">{item.icon}</span>
+            <span className="context-icon"><Icon name={item.icon} size={14} strokeWidth={1.4} /></span>
             <span>{item.label}</span>
           </button>
         )

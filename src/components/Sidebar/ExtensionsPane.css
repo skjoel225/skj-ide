@@ -115,8 +115,10 @@
 }
 
 .extension-icon-placeholder {
-  font-size: 18px;
-  opacity: 0.7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
 }
 
 .extension-details {
@@ -161,8 +163,11 @@
 }
 
 .extension-downloads, .extension-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   color: var(--text-muted);
-  opacity: 0.8;
+  opacity: 0.85;
 }
 
 .extension-install-btn {

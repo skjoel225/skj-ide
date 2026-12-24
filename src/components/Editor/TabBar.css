@@ -1,11 +1,11 @@
 .tabbar {
   height: var(--tab-height);
+  flex-shrink: 0;
   background: var(--tab-bg);
   border-bottom: 1px solid var(--tab-border);
   display: flex;
   align-items: stretch;
   overflow: hidden;
-  flex-shrink: 0;
 }
 
 .tabbar-scroll {
@@ -18,22 +18,22 @@
 }
 .tabbar-scroll::-webkit-scrollbar { display: none; }
 
-/* ─── Individual Tab ─────────────────────────────────────── */
+/* ─── Onglet ─────────────────────────────────────────────── */
 .tab {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 12px;
-  min-width: 100px;
-  max-width: 180px;
-  cursor: pointer;
-  font-size: var(--font-size-sm);
-  color: var(--text-muted);
-  border-right: 1px solid var(--tab-border);
-  position: relative;
+  padding: 0 8px 0 11px;
+  min-width: 110px;
+  max-width: 200px;
   flex-shrink: 0;
-  transition: all var(--transition-fast);
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--text-muted);
   background: var(--tab-bg);
+  border-right: 1px solid var(--tab-border);
+  transition: background var(--transition-fast), color var(--transition-fast);
 }
 
 .tab:hover {
@@ -48,75 +48,74 @@
 .tab.active::after {
   content: '';
   position: absolute;
-  bottom: 0;
+  top: 0;
   left: 0;
   right: 0;
   height: 2px;
   background: var(--brand-primary);
 }
 
-/* Dirty/unsaved indicator */
+.tab-ext-icon {
+  display: inline-flex;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+/* Indicateur de modifications non enregistrées */
 .tab-dirty-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--brand-primary);
+  background: var(--text-secondary);
   flex-shrink: 0;
-  animation: pulse 2s ease-in-out infinite;
 }
 
 .tab-name {
   flex: 1;
   min-width: 0;
+  line-height: 1.2;
 }
 
-/* Close button */
+/* Bouton de fermeture */
 .tab-close {
   width: 18px;
   height: 18px;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 15px;
-  line-height: 1;
   color: var(--text-muted);
   flex-shrink: 0;
   opacity: 0;
-  transition: all var(--transition-fast);
+  transition: background var(--transition-fast), color var(--transition-fast), opacity var(--transition-fast);
 }
 .tab:hover .tab-close,
+.tab.active .tab-close,
 .tab.dirty .tab-close {
   opacity: 1;
 }
 .tab-close:hover {
   background: var(--bg-active);
-  color: var(--text-error);
+  color: var(--text-primary);
 }
 
 .tabbar-actions {
   display: flex;
   align-items: center;
-  padding: 0 8px;
-  gap: 4px;
+  padding: 0 6px;
+  gap: 2px;
 }
 
 .editor-action-btn {
-  background: transparent;
-  border: none;
-  color: var(--text-secondary, #999999);
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 16px;
-  transition: all 0.2s;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
 }
-
 .editor-action-btn:hover {
-  background-color: var(--bg-hover, #2a2d2e);
-  color: var(--text-primary, #ffffff);
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }

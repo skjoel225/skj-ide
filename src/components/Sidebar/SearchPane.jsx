@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import Icon from '../common/Icon';
+import FileTypeIcon from '../common/FileTypeIcon';
 import './SearchPane.css';
 
 const api = window.electronAPI;
@@ -141,7 +143,7 @@ export default function SearchPane({ projectRoot, roots = [], onOpenFile, onFile
               title="Toggle replace"
               onClick={() => setShowReplace((v) => !v)}
             >
-              {showReplace ? '▾' : '▸'}
+              <Icon name={showReplace ? 'chevronDown' : 'chevronRight'} size={12} strokeWidth={1.7} />
             </button>
             <input
               type="text"
@@ -252,7 +254,10 @@ export default function SearchPane({ projectRoot, roots = [], onOpenFile, onFile
                 onClick={() => onOpenFile(filePath)}
                 title={filePath}
               >
-                📄 {getRelativePath(filePath, groupedResults[filePath][0]?.relativePath)}
+                <FileTypeIcon name={filePath.split(/[\\/]/).pop()} size={14} />
+                <span className="search-file-name truncate">
+                  {getRelativePath(filePath, groupedResults[filePath][0]?.relativePath)}
+                </span>
                 <span className="search-file-count">{groupedResults[filePath].length}</span>
               </div>
               <div className="search-matches">

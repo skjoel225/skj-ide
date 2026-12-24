@@ -2,12 +2,11 @@
   position: fixed;
   inset: 0;
   z-index: 10000;
-  background: rgba(0, 0, 0, 0.6);
+  background: rgba(0, 0, 0, 0.5);
   display: flex;
   align-items: flex-start;
   justify-content: center;
   padding-top: 80px;
-  backdrop-filter: blur(4px);
 }
 
 .quickopen-modal {
@@ -16,7 +15,7 @@
   background: var(--bg-elevated);
   border: 1px solid var(--surface-border-strong);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg), var(--shadow-glow);
+  box-shadow: var(--shadow-lg);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -33,7 +32,8 @@
 }
 
 .quickopen-icon {
-  font-size: 16px;
+  display: inline-flex;
+  color: var(--text-muted);
   flex-shrink: 0;
 }
 
@@ -64,17 +64,28 @@
 
 .quickopen-item {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 12px;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 10px;
   cursor: pointer;
   border-radius: var(--radius-sm);
   transition: background var(--transition-fast);
 }
 
-.quickopen-item:hover,
+.quickopen-file-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.quickopen-item:hover {
+  background: var(--bg-hover);
+}
+
 .quickopen-item.selected {
-  background: rgba(124, 106, 247, 0.15);
+  background: var(--accent-soft);
 }
 
 .quickopen-file-name {
@@ -90,7 +101,7 @@
 }
 
 .quickopen-item mark {
-  background: rgba(124, 106, 247, 0.4);
+  background: rgba(77, 141, 240, 0.3);
   color: var(--text-primary);
   border-radius: 2px;
   padding: 0 1px;

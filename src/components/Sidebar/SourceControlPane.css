@@ -25,14 +25,16 @@
 }
 
 .sc-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
   background: transparent;
   border: none;
   color: var(--text-secondary);
   cursor: pointer;
-  font-size: 13px;
-  padding: 2px 5px;
   border-radius: var(--radius-sm);
-  line-height: 1;
 }
 
 .sc-icon-btn:hover {
@@ -118,7 +120,10 @@
 }
 
 .sc-branch-icon {
+  display: inline-flex;
+  align-items: center;
   color: var(--brand-primary);
+  flex-shrink: 0;
 }
 
 .sc-branch-name {
@@ -164,6 +169,9 @@
 }
 
 .sc-branch-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   text-align: left;
   background: transparent;
   border: none;
@@ -307,12 +315,12 @@
   flex-shrink: 0;
 }
 
-.status-modified { color: #e2b93d; }
+.status-modified { color: #d9a441; }
 .status-added { color: #4caf50; }
-.status-deleted { color: #e05252; }
-.status-renamed { color: #4a9eff; }
-.status-copied { color: #4a9eff; }
-.status-conflicted { color: #ff6b6b; }
+.status-deleted { color: #e06c75; }
+.status-renamed { color: #58a6ff; }
+.status-copied { color: #58a6ff; }
+.status-conflicted { color: #e06c75; }
 .status-untracked { color: #4caf50; }
 
 .sc-file-name {

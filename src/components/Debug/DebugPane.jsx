@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { basename } from '../../utils/pathUtils'
+import Icon from '../common/Icon'
 import './DebugPane.css'
 
 const SCOPE_LABELS = {
@@ -121,11 +122,11 @@ export default function DebugPane({
           </select>
           {status === 'idle' ? (
             <button className="debug-start-btn" onClick={onStart} disabled={!canStart} title="Start Debugging (F5)">
-              ▶ Start
+              <Icon name="play" size={10} /> Start
             </button>
           ) : (
             <button className="debug-stop-btn" onClick={onStop} title="Stop (Shift+F5)">
-              ■ Stop
+              <Icon name="stop" size={10} /> Stop
             </button>
           )}
         </div>
@@ -139,14 +140,14 @@ export default function DebugPane({
         {status !== 'idle' && (
           <div className="debug-controls">
             {status === 'paused' ? (
-              <button onClick={onResume} title="Continue (F5)">▶</button>
+              <button onClick={onResume} title="Continue (F5)"><Icon name="play" size={12} /></button>
             ) : (
-              <button onClick={onPause} title="Pause (F6)">⏸</button>
+              <button onClick={onPause} title="Pause (F6)"><Icon name="pause" size={12} /></button>
             )}
-            <button onClick={onStepOver} disabled={status !== 'paused'} title="Step Over (F10)">⤼</button>
-            <button onClick={onStepInto} disabled={status !== 'paused'} title="Step Into (F11)">⤓</button>
-            <button onClick={onStepOut} disabled={status !== 'paused'} title="Step Out (Shift+F11)">⤒</button>
-            <button onClick={onStop} title="Stop (Shift+F5)">■</button>
+            <button onClick={onStepOver} disabled={status !== 'paused'} title="Step Over (F10)"><Icon name="stepOver" size={13} /></button>
+            <button onClick={onStepInto} disabled={status !== 'paused'} title="Step Into (F11)"><Icon name="stepInto" size={13} /></button>
+            <button onClick={onStepOut} disabled={status !== 'paused'} title="Step Out (Shift+F11)"><Icon name="stepOut" size={13} /></button>
+            <button onClick={onStop} title="Stop (Shift+F5)"><Icon name="stop" size={11} /></button>
           </div>
         )}
 

@@ -14,7 +14,7 @@
   height: 36px;
   padding: 0 10px;
   flex-shrink: 0;
-  background: var(--bg-secondary);
+  background: var(--bg-deep);
   border-bottom: 1px solid var(--border-color);
 }
 
@@ -31,7 +31,7 @@
   justify-content: center;
   padding: 2px 6px;
   border-radius: 4px;
-  background: var(--accent-color, #7c6af7);
+  background: var(--accent-color, #4d8df0);
   color: #fff;
   font-size: 10px;
   font-weight: 800;
@@ -58,8 +58,12 @@
 }
 
 .skjcode-restart {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   flex-shrink: 0;
-  padding: 3px 8px;
+  height: 24px;
+  padding: 0 8px;
   font-size: 11px;
   border-radius: var(--radius-sm);
   color: var(--text-secondary);
@@ -80,7 +84,7 @@
   overflow: hidden;
 }
 .skjcode-terminal .terminal-pane {
-  background: #0d0d14;
+  background: var(--terminal-bg);
   padding: 0;
 }
 .skjcode-terminal .terminal-container .xterm {

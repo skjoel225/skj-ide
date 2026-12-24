@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { taskService } from '../../services/taskService'
+import Icon from '../common/Icon'
 import './TasksModal.css'
 
 export default function TasksModal({ projectRoot, onClose }) {
@@ -92,7 +93,7 @@ export default function TasksModal({ projectRoot, onClose }) {
               onMouseEnter={() => setSelected(i)}
               onClick={() => run(task)}
             >
-              <span className="tasks-item-icon">{task.type === 'npm' ? '📦' : '⚙'}</span>
+              <span className="tasks-item-icon"><Icon name={task.type === 'npm' ? 'package' : 'settings'} size={14} strokeWidth={1.4} /></span>
               <span className="tasks-item-body">
                 <span className="tasks-item-label">{task.label}</span>
                 {task.detail && <span className="tasks-item-detail">{task.detail}</span>}

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { terminalService } from '../../services/terminalService'
 import { TerminalErrorWatcher } from './errorDetection'
+import Icon from '../common/Icon'
 import './ErrorExplainerPanel.css'
 
 const MAX_ENTRIES = 20
@@ -398,7 +399,7 @@ export default function ErrorExplainerPanel({ projectRoot, terminals = [], onEnt
         setKeyDraft('')
         setShowKey(false)
         setKeyStatus(null)
-        setHeaderStatus({ type: 'success', text: 'Clé enregistrée et validée ✓' })
+        setHeaderStatus({ type: 'success', text: 'Clé enregistrée et validée' })
       } else {
         // Serveur Groq injoignable : on garde la clé et on prévient l'utilisateur.
         setShowKeyForm(false)
@@ -434,7 +435,7 @@ export default function ErrorExplainerPanel({ projectRoot, terminals = [], onEnt
       const test = await api.testKey(key)
       if (test && test.ok) {
         setAvailableModels(test.models || [])
-        setKeyStatus({ type: 'success', text: 'Clé API valide ✓' })
+        setKeyStatus({ type: 'success', text: 'Clé API valide' })
       } else {
         setKeyStatus({
           type: 'error',
@@ -463,7 +464,7 @@ export default function ErrorExplainerPanel({ projectRoot, terminals = [], onEnt
         const count = (test.models || []).length
         setHeaderStatus({
           type: 'success',
-          text: count > 0 ? `Clé valide ✓ (${count} modèles disponibles)` : 'Clé valide ✓',
+          text: count > 0 ? `Clé valide (${count} modèles disponibles)` : 'Clé valide',
         })
       } else {
         setHeaderStatus({
@@ -625,7 +626,7 @@ export default function ErrorExplainerPanel({ projectRoot, terminals = [], onEnt
         <div className="ee-setup-scroll">
           <div className="ee-setup-card">
             <div className="ee-setup-title">
-              <span className="ee-spark">✦</span>{' '}
+              <span className="ee-spark"><Icon name="sparkle" size={14} strokeWidth={1.5} /></span>{' '}
               {config.configured
                 ? 'Modifier votre clé API Groq'
                 : 'Configurez votre clé API Groq'}
@@ -647,7 +648,8 @@ export default function ErrorExplainerPanel({ projectRoot, terminals = [], onEnt
                 className="ee-link-btn"
                 onClick={() => openExternal('https://console.groq.com/keys')}
               >
-                Obtenir une clé sur console.groq.com/keys ↗
+                Obtenir une clé sur console.groq.com/keys
+                <Icon name="openExternal" size={11} strokeWidth={1.5} />
               </button>
             </div>
 
@@ -830,7 +832,7 @@ export default function ErrorExplainerPanel({ projectRoot, terminals = [], onEnt
       <div className="ee-list">
         {entries.length === 0 ? (
           <div className="ee-empty">
-            <div className="ee-empty-icon">✦</div>
+            <div className="ee-empty-icon"><Icon name="sparkle" size={22} strokeWidth={1.3} /></div>
             <div className="ee-empty-title">Aucune erreur détectée pour le moment</div>
             <p>
               Les erreurs qui apparaissent dans vos terminaux (Node.js, Python, PowerShell,
@@ -843,7 +845,7 @@ export default function ErrorExplainerPanel({ projectRoot, terminals = [], onEnt
             <div key={entry.id} className={`ee-card status-${entry.status}`}>
               <div className="ee-card-head">
                 <div className="ee-card-meta">
-                  <span className="ee-card-icon">⚠</span>
+                  <span className="ee-card-icon"><Icon name="warning" size={13} strokeWidth={1.6} /></span>
                   <span className="ee-card-time">{formatTime(entry.time)}</span>
                   <span className="ee-card-term" title={`Terminal : ${entry.terminalLabel}`}>
                     {entry.terminalLabel}
@@ -880,7 +882,7 @@ export default function ErrorExplainerPanel({ projectRoot, terminals = [], onEnt
                       onClick={() => handleCopyEntry(entry)}
                       title="Copier l’explication"
                     >
-                      {copiedId === entry.id ? 'Copié ✓' : 'Copier'}
+                      {copiedId === entry.id ? 'Copié' : 'Copier'}
                     </button>
                   )}
                   <button

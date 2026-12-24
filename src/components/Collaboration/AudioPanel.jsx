@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { collaborationService } from '../../services/collaborationService';
+import Icon from '../common/Icon';
 import './AudioPanel.css';
 
 export default function AudioPanel() {
@@ -78,7 +79,7 @@ export default function AudioPanel() {
     <div className="audio-panel">
       {audioStatus === 'idle' || audioStatus === 'left' ? (
         <button className="audio-btn join-btn" onClick={handleJoin} title="Rejoindre l'appel vocal">
-          📞 Appel Vocal
+          <Icon name="phone" size={13} strokeWidth={1.5} /> Appel Vocal
         </button>
       ) : (
         <div className="audio-controls">
@@ -89,10 +90,10 @@ export default function AudioPanel() {
             onClick={handleToggleMute}
             title={isMuted ? "Activer le micro" : "Couper le micro"}
           >
-            {isMuted ? '🔇' : '🎤'}
+            <Icon name={isMuted ? 'micOff' : 'mic'} size={14} strokeWidth={1.5} />
           </button>
           <button className="audio-icon-btn leave-btn" onClick={handleLeave} title="Quitter l'appel">
-            ❌
+            <Icon name="close" size={13} strokeWidth={1.6} />
           </button>
         </div>
       )}

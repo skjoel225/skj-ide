@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { relativePath } from '../../utils/pathUtils'
+import Icon from '../common/Icon'
+import FileTypeIcon from '../common/FileTypeIcon'
 import './QuickOpen.css'
 
 function fuzzyMatch(str, query) {
@@ -131,7 +133,7 @@ export default function QuickOpen({ isOpen, projectRoot, fileTree, onOpen, onClo
     <div className="quickopen-overlay" onClick={onClose}>
       <div className="quickopen-modal fade-in" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Quick Open">
         <div className="quickopen-input-wrap">
-          <span className="quickopen-icon">🔍</span>
+          <span className="quickopen-icon"><Icon name="search" size={16} /></span>
           <input
             ref={inputRef}
             className="quickopen-input selectable"
@@ -161,10 +163,13 @@ export default function QuickOpen({ isOpen, projectRoot, fileTree, onOpen, onClo
                 role="option"
                 aria-selected={idx === selectedIdx}
               >
-                <span className="quickopen-file-name">
-                  <HighlightedText text={file.name} query={query} />
+                <FileTypeIcon name={file.name} size={15} />
+                <span className="quickopen-file-text">
+                  <span className="quickopen-file-name">
+                    <HighlightedText text={file.name} query={query} />
+                  </span>
+                  <span className="quickopen-file-path truncate">{rel}</span>
                 </span>
-                <span className="quickopen-file-path truncate">{rel}</span>
               </div>
             )
           })}

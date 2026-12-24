@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { settingsService, DEFAULT_SETTINGS } from '../../services/settingsService'
 import { commandService, comboFromEvent, formatKeybinding } from '../../services/commandService'
 import MigrationSettings from './MigrationSettings'
+import Icon from '../common/Icon'
 import './SettingsModal.css'
 
 const TABS = [
@@ -92,7 +93,7 @@ export default function SettingsModal({ onClose, projectRoot }) {
       >
         <div className="settings-header">
           <h2>Paramètres</h2>
-          <button className="settings-close" onClick={onClose} aria-label="Fermer">✕</button>
+          <button className="settings-close" onClick={onClose} aria-label="Fermer"><Icon name="close" size={14} /></button>
         </div>
 
         <div className="settings-body">

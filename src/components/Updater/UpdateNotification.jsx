@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import Icon from '../common/Icon';
 import './UpdateNotification.css';
 
 const api = window.electronAPI;
@@ -58,9 +59,9 @@ export default function UpdateNotification() {
   return (
     <div className="update-notification">
       <div className="update-header">
-        <span className="update-icon">🚀</span>
+        <span className="update-icon"><Icon name="download" size={15} /></span>
         <strong>Mise à jour {version ? `(${version})` : ''}</strong>
-        <button className="update-close-btn" onClick={handleClose}>×</button>
+        <button className="update-close-btn" onClick={handleClose} aria-label="Fermer"><Icon name="close" size={13} /></button>
       </div>
       
       <div className="update-body">

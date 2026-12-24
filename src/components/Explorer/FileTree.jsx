@@ -1,29 +1,12 @@
-import React, { useState, useCallback, useRef } from 'react'
-import { basename } from '../../utils/pathUtils'
+import React, { useState, useCallback } from 'react'
+import Icon from '../common/Icon'
+import FileTypeIcon from '../common/FileTypeIcon'
 import './FileTree.css'
-
-// File icons based on extension
-function getFileIcon(name, isDir, isOpen) {
-  if (isDir) return isOpen ? '📂' : '📁'
-  const ext = name.split('.').pop().toLowerCase()
-  const icons = {
-    js: '🟨', jsx: '⚛️', ts: '🔷', tsx: '⚛️',
-    html: '🌐', css: '🎨', scss: '🎨', less: '🎨',
-    json: '{}', md: '📝', txt: '📄',
-    py: '🐍', rb: '💎', php: '🐘', go: '🔵', rs: '🦀',
-    java: '☕', cs: '🔷', cpp: '⚙️', c: '⚙️',
-    sh: '🐚', ps1: '🔷', bat: '⚙️',
-    svg: '🖼️', png: '🖼️', jpg: '🖼️', gif: '🖼️', ico: '🖼️',
-    pdf: '📕', zip: '📦', gitignore: '🔒', env: '🔒',
-  }
-  return icons[ext] || '📄'
-}
 
 // Single tree node (recursive)
 function TreeNode({ node, depth, selectedPath, onSelect, onOpen, onContextMenu, expandedPaths, onToggle }) {
   const isExpanded = expandedPaths.has(node.path)
   const isSelected = selectedPath === node.path
-  const icon = getFileIcon(node.name, node.isDir, isExpanded)
 
   const handleClick = (e) => {
     e.stopPropagation()
@@ -57,14 +40,21 @@ function TreeNode({ node, depth, selectedPath, onSelect, onOpen, onContextMenu, 
         aria-selected={isSelected}
       >
         {/* Expand/collapse arrow for directories */}
-        {node.isDir && (
+        {node.isDir ? (
           <span className={`tree-arrow ${isExpanded ? 'expanded' : ''}`}>
-            ›
+            <Icon name="chevronRight" size={11} strokeWidth={1.8} />
           </span>
+        ) : (
+          <span className="tree-arrow-spacer" />
         )}
-        {!node.isDir && <span className="tree-arrow-spacer" />}
 
-        <span className="tree-icon">{icon}</span>
+        <FileTypeIcon
+          name={node.name}
+          isDir={node.isDir}
+          isOpen={isExpanded}
+          size={15}
+          className="tree-icon"
+        />
         <span className="tree-name truncate">{node.name}</span>
       </div>
 
@@ -111,7 +101,9 @@ export default function FileTree({ tree, selectedPath, onSelect, onOpen, onConte
   if (!tree || tree.length === 0) {
     return (
       <div className="filetree-empty">
-        <div className="filetree-empty-icon">📂</div>
+        <div className="filetree-empty-icon">
+          <Icon name="folderOpen" size={26} strokeWidth={1.2} />
+        </div>
         <div className="filetree-empty-text">No files</div>
       </div>
     )

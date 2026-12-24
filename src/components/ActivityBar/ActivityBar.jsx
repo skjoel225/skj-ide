@@ -1,39 +1,48 @@
-import React from 'react';
-import './ActivityBar.css';
+import React from 'react'
+import Icon from '../common/Icon'
+import './ActivityBar.css'
 
-export default function ActivityBar({ activeActivity, onSelectActivity, onOpenSettings }) {
-  const activities = [
-    { id: 'explorer', icon: '📁', title: 'Explorer' },
-    { id: 'search', icon: '🔍', title: 'Search' },
-    { id: 'sourcecontrol', icon: '⑂', title: 'Source Control' },
-    { id: 'debug', icon: '🐞', title: 'Run and Debug' },
-    { id: 'extensions', icon: '🧩', title: 'Extensions' },
-    { id: 'agent', icon: '🤖', title: 'SKJ Code' }
-  ];
+const ACTIVITIES = [
+  { id: 'explorer', icon: 'files', title: 'Explorer' },
+  { id: 'search', icon: 'search', title: 'Search' },
+  { id: 'sourcecontrol', icon: 'gitBranch', title: 'Source Control' },
+  { id: 'debug', icon: 'bug', title: 'Run and Debug' },
+  { id: 'extensions', icon: 'extensions', title: 'Extensions' },
+  { id: 'agent', icon: 'sparkle', title: 'SKJ Code' },
+]
 
+export default function ActivityBar({ activeActivity, onSelectActivity, onOpenSettings, chatOpen = false }) {
   return (
-    <div className="activity-bar">
+    <div className="activity-bar" role="toolbar" aria-label="Activities">
       <div className="activity-bar-top">
-        {activities.map(act => (
-          <div 
-            key={act.id}
-            className={`activity-item ${activeActivity === act.id ? 'active' : ''}`}
-            onClick={() => onSelectActivity(act.id)}
-            title={act.title}
-          >
-            {act.icon}
-          </div>
-        ))}
+        {ACTIVITIES.map((act) => {
+          const active = act.id === 'agent' ? chatOpen : activeActivity === act.id
+          return (
+            <button
+              key={act.id}
+              type="button"
+              className={`activity-item ${active ? 'active' : ''}`}
+              onClick={() => onSelectActivity(act.id)}
+              title={act.title}
+              aria-label={act.title}
+              aria-pressed={active}
+            >
+              <Icon name={act.icon} size={20} strokeWidth={1.4} />
+            </button>
+          )
+        })}
       </div>
       <div className="activity-bar-bottom">
-        <div 
+        <button
+          type="button"
           className="activity-item"
           onClick={onOpenSettings}
           title="Settings"
+          aria-label="Settings"
         >
-          ⚙️
-        </div>
+          <Icon name="settings" size={19} strokeWidth={1.4} />
+        </button>
       </div>
     </div>
-  );
+  )
 }

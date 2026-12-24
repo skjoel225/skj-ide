@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import TerminalPane from '../Terminal/TerminalPane'
+import Icon from '../common/Icon'
 import './SkjCodePanel.css'
 
 export default function SkjCodePanel({ projectRoot }) {
@@ -24,7 +25,7 @@ export default function SkjCodePanel({ projectRoot }) {
             onClick={() => setRestartKey(k => k + 1)}
             title="Redémarrer SKJ Code"
           >
-            ⟳ Relancer
+            <Icon name="refresh" size={12} strokeWidth={1.6} /> Relancer
           </button>
         )}
       </div>

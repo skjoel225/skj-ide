@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { commandService, formatKeybinding } from '../../services/commandService'
+import Icon from '../common/Icon'
 import './CommandPalette.css'
 
 function fuzzyScore(text, query) {
@@ -93,7 +94,7 @@ export default function CommandPalette({ isOpen, onClose }) {
         aria-label="Command Palette"
       >
         <div className="cmdpalette-input-wrap">
-          <span className="cmdpalette-icon">⌘</span>
+          <span className="cmdpalette-icon"><Icon name="search" size={16} /></span>
           <input
             ref={inputRef}
             className="cmdpalette-input selectable"

@@ -21,6 +21,7 @@ import CommandPalette from './components/CommandPalette/CommandPalette'
 import SettingsModal from './components/Settings/SettingsModal'
 import TasksModal from './components/Tasks/TasksModal'
 import DebugPane from './components/Debug/DebugPane'
+import Icon from './components/common/Icon'
 import { fileService } from './services/fileService'
 import { projectService } from './services/projectService'
 import { collaborationService } from './services/collaborationService'
@@ -56,6 +57,11 @@ export default function App() {
   const [isQuickOpenVisible, setIsQuickOpenVisible] = useState(false)
   const [sidebarWidth, setSidebarWidth] = useState(260)
   const [isDraggingSidebar, setIsDraggingSidebar] = useState(false)
+  const [terminalHeight, setTerminalHeight] = useState(() => {
+    const saved = Number(localStorage.getItem('skj.terminalHeight'))
+    return Number.isFinite(saved) && saved >= 110 && saved <= 1200 ? saved : 240
+  })
+  const [isDraggingTerminal, setIsDraggingTerminal] = useState(false)
   const [activeActivity, setActiveActivity] = useState('explorer')
   const [showRightSidebar, setShowRightSidebar] = useState(true)
   const [showMigrationModal, setShowMigrationModal] = useState(true)
@@ -941,6 +947,51 @@ export default function App() {
   }
 
   // ─────────────────────────────────────────────────────────────────
+  // Terminal panel resize drag (top edge of the bottom panel)
+  // ─────────────────────────────────────────────────────────────────
+  const handleTerminalResizeStart = (e) => {
+    if (e.button !== 0) return
+    e.preventDefault()
+    setIsDraggingTerminal(true)
+    const startY = e.clientY
+    const startHeight = terminalHeight
+    const minHeight = 110
+    const getMaxHeight = () =>
+      Math.max(minHeight, Math.min(window.innerHeight - 150, window.innerHeight * 0.82))
+    let latest = startHeight
+
+    const onMove = (ev) => {
+      const delta = startY - ev.clientY
+      const next = Math.round(Math.max(minHeight, Math.min(getMaxHeight(), startHeight + delta)))
+      latest = next
+      setTerminalHeight(next)
+    }
+    const onUp = () => {
+      setIsDraggingTerminal(false)
+      document.body.classList.remove('is-resizing-vertical')
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+      try {
+        localStorage.setItem('skj.terminalHeight', String(latest))
+      } catch {
+        // Ignore storage errors.
+      }
+    }
+    document.body.classList.add('is-resizing-vertical')
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+  }
+
+  const handleTerminalResizeReset = () => {
+    setTerminalHeight(240)
+    try {
+      localStorage.setItem('skj.terminalHeight', '240')
+    } catch {
+      // Ignore storage errors.
+    }
+  }
+
+  // ─────────────────────────────────────────────────────────────────
   // Active file info for status bar
   // ─────────────────────────────────────────────────────────────────
   const activeTabData = tabs.find(t => t.path === activeTab)
@@ -1191,6 +1242,7 @@ export default function App() {
         {!isZenMode && (
         <ActivityBar 
           activeActivity={activeActivity}
+          chatOpen={isChatOpen}
           onSelectActivity={(id) => {
             if (id === 'agent') {
               setIsChatOpen(!isChatOpen)
@@ -1217,35 +1269,35 @@ export default function App() {
                       title="New File"
                       disabled={!projectRoot}
                       aria-label="New file"
-                    >📄+</button>
+                    ><Icon name="filePlus" size={15} strokeWidth={1.4} /></button>
                     <button
                       className="sidebar-action-btn"
                       onClick={() => openDialog('new-folder', { path: projectRoot || '', isDir: true })}
                       title="New Folder"
                       disabled={!projectRoot}
                       aria-label="New folder"
-                    >📁+</button>
+                    ><Icon name="folderPlus" size={15} strokeWidth={1.4} /></button>
                     <button
                       className="sidebar-action-btn"
                       onClick={handleAddFolder}
                       title="Add Folder to Workspace"
                       disabled={!projectRoot}
                       aria-label="Add folder to workspace"
-                    >📁⊕</button>
+                    ><Icon name="folderOpen" size={15} strokeWidth={1.4} /></button>
                     <button
                       className="sidebar-action-btn"
                       onClick={refreshTree}
                       title="Refresh"
                       disabled={!projectRoot}
                       aria-label="Refresh explorer"
-                    >🔄</button>
+                    ><Icon name="refresh" size={14} strokeWidth={1.5} /></button>
                   </div>
                 </div>
 
                 {/* Project name */}
                 {(projectName || (collabStatus === 'joined')) && (
                   <div className="sidebar-project-name">
-                    <span>📁</span>
+                    <Icon name="folder" size={13} strokeWidth={1.4} />
                     <span className="truncate">
                       {collabStatus === 'joined' ? `REMOTE (${collaborationService.roomId})` : projectName.toUpperCase()}
                     </span>
@@ -1270,7 +1322,7 @@ export default function App() {
                       {workspaceFolders.map((folder) => (
                         <div className="workspace-root" key={folder.path}>
                           <div className="workspace-root-header" title={folder.path}>
-                            <span>📁</span>
+                            <Icon name="folder" size={13} strokeWidth={1.4} />
                             <span className="truncate">{folder.name.toUpperCase()}</span>
                           </div>
                           <FileTree
@@ -1362,17 +1414,18 @@ export default function App() {
           {debugStatus !== 'idle' && (
             <div className="debug-toolbar">
               <span className={`debug-toolbar-status ${debugStatus}`}>
-                {debugStatus === 'paused' ? '⏸ Paused' : '▶ Running'}
+                <Icon name={debugStatus === 'paused' ? 'pause' : 'play'} size={11} />
+                {debugStatus === 'paused' ? 'Paused' : 'Running'}
               </span>
               {debugStatus === 'paused' ? (
-                <button onClick={debugResume} title="Continue (F5)">▶</button>
+                <button onClick={debugResume} title="Continue (F5)"><Icon name="play" size={12} /></button>
               ) : (
-                <button onClick={debugPause} title="Pause">⏸</button>
+                <button onClick={debugPause} title="Pause"><Icon name="pause" size={12} /></button>
               )}
-              <button onClick={debugStepOver} disabled={debugStatus !== 'paused'} title="Step Over (F10)">⤼</button>
-              <button onClick={debugStepInto} disabled={debugStatus !== 'paused'} title="Step Into (F11)">⤓</button>
-              <button onClick={debugStepOut} disabled={debugStatus !== 'paused'} title="Step Out (Shift+F11)">⤒</button>
-              <button onClick={debugStop} title="Stop (Shift+F5)">■</button>
+              <button onClick={debugStepOver} disabled={debugStatus !== 'paused'} title="Step Over (F10)"><Icon name="stepOver" size={13} /></button>
+              <button onClick={debugStepInto} disabled={debugStatus !== 'paused'} title="Step Into (F11)"><Icon name="stepInto" size={13} /></button>
+              <button onClick={debugStepOut} disabled={debugStatus !== 'paused'} title="Step Out (Shift+F11)"><Icon name="stepOut" size={13} /></button>
+              <button onClick={debugStop} title="Stop (Shift+F5)"><Icon name="stop" size={11} /></button>
             </div>
           )}
 
@@ -1458,6 +1511,10 @@ export default function App() {
           <TerminalTabs
             cwd={projectRoot}
             isOpen={isTerminalOpen && !isZenMode}
+            height={terminalHeight}
+            isResizing={isDraggingTerminal}
+            onResizeStart={handleTerminalResizeStart}
+            onResizeReset={handleTerminalResizeReset}
             problems={problems}
             onOpenProblem={handleSearchOpenFile}
           />

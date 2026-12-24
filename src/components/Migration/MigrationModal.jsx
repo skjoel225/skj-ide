@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import Icon from '../common/Icon';
 import './MigrationModal.css';
 
 export default function MigrationModal({ onClose, projectRoot }) {
@@ -72,15 +73,15 @@ export default function MigrationModal({ onClose, projectRoot }) {
       <div className="migration-modal">
         {step === 'prompt' && (
           <div className="migration-content">
-            <h2>Bienvenue dans SKJ IDE 👋</h2>
+            <h2>Bienvenue dans SKJ IDE</h2>
             <p>Nous avons détecté Visual Studio Code sur votre ordinateur.</p>
             <p>Voulez-vous importer votre environnement ?</p>
             <ul className="migration-list">
-              <li>✓ Extensions</li>
-              <li>✓ Paramètres</li>
-              <li>✓ Raccourcis clavier</li>
-              <li>✓ Snippets</li>
-              <li>✓ Thèmes</li>
+              <li><Icon name="check" size={13} /> Extensions</li>
+              <li><Icon name="check" size={13} /> Paramètres</li>
+              <li><Icon name="check" size={13} /> Raccourcis clavier</li>
+              <li><Icon name="check" size={13} /> Snippets</li>
+              <li><Icon name="check" size={13} /> Thèmes</li>
             </ul>
             <div className="migration-actions">
               <button className="btn-secondary" onClick={handleSkip}>Ignorer</button>
@@ -102,21 +103,21 @@ export default function MigrationModal({ onClose, projectRoot }) {
             <div className="migration-preview">
               <div className="preview-section">
                 <h3>Extensions</h3>
-                <p>✓ {analysis.items.extensions.compatible} compatibles</p>
-                <p>⚠ {analysis.items.extensions.unknown} inconnues</p>
+                <p className="preview-ok"><Icon name="check" size={12} /> {analysis.items.extensions.compatible} compatibles</p>
+                <p className="preview-warn"><Icon name="warning" size={12} /> {analysis.items.extensions.unknown} inconnues</p>
               </div>
               <div className="preview-section">
                 <h3>Paramètres</h3>
-                <p>✓ {analysis.items.settings.compatible} compatibles</p>
-                <p>⚠ {analysis.items.settings.unsupported} non supportés</p>
+                <p className="preview-ok"><Icon name="check" size={12} /> {analysis.items.settings.compatible} compatibles</p>
+                <p className="preview-warn"><Icon name="warning" size={12} /> {analysis.items.settings.unsupported} non supportés</p>
               </div>
               <div className="preview-section">
                 <h3>Raccourcis</h3>
-                <p>✓ {analysis.items.keybindings.compatible} compatibles</p>
+                <p className="preview-ok"><Icon name="check" size={12} /> {analysis.items.keybindings.compatible} compatibles</p>
               </div>
               <div className="preview-section">
                 <h3>Snippets</h3>
-                <p>✓ {analysis.items.snippets.detected} détectés</p>
+                <p className="preview-ok"><Icon name="check" size={12} /> {analysis.items.snippets.detected} détectés</p>
               </div>
             </div>
             <div className="migration-actions">
@@ -135,7 +136,7 @@ export default function MigrationModal({ onClose, projectRoot }) {
 
         {step === 'report' && report && (
           <div className="migration-content">
-            <h2>🎉 Migration terminée</h2>
+            <h2>Migration terminée</h2>
             <ul className="migration-list">
               <li>{report.summary.extensions.imported} extensions importées</li>
               <li>{report.summary.settings.imported} paramètres importés</li>

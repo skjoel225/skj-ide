@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { getLanguageLabel } from '../../utils/languageDetector'
+import Icon from '../common/Icon'
+import FileTypeIcon from '../common/FileTypeIcon'
 import './StatusBar.css'
 
 const ENCODINGS = ['UTF-8', 'UTF-8 with BOM', 'UTF-16 LE']
@@ -33,17 +35,20 @@ export default function StatusBar({
     return () => document.removeEventListener('mousedown', handleClick)
   }, [openMenu])
 
+  const errorCount = problems.filter((p) => p.severity === 8).length
+  const warningCount = problems.filter((p) => p.severity === 4).length
+
   return (
     <div className="statusbar" role="status" aria-label="Status bar" ref={rootRef}>
       <div className="statusbar-left">
-        <span className="statusbar-item statusbar-network" title={isOnline ? "Online" : "Offline"}>
-          <span style={{ color: isOnline ? 'var(--text-color)' : '#e74c3c', marginRight: '4px' }}>●</span>
-          {isOnline ? 'Online' : 'Offline'}
+        <span className="statusbar-item statusbar-network" title={isOnline ? 'Online' : 'Offline'}>
+          <span className={`statusbar-online-dot ${isOnline ? 'online' : 'offline'}`} />
+          <span>{isOnline ? 'Online' : 'Offline'}</span>
         </span>
 
         {activeFile ? (
           <span className="statusbar-item statusbar-file" title={activeFile}>
-            <span className="statusbar-icon">📄</span>
+            <FileTypeIcon name={activeFile.split(/[\\/]/).pop()} size={13} />
             <span className="truncate">{activeFile.split(/[\\/]/).pop()}</span>
           </span>
         ) : (
@@ -56,8 +61,12 @@ export default function StatusBar({
             title="Show Problems"
             onClick={onShowProblems}
           >
-            <span className="sb-error">✖ {problems.filter((p) => p.severity === 8).length}</span>
-            <span className="sb-warning">⚠ {problems.filter((p) => p.severity === 4).length}</span>
+            <span className="sb-error">
+              <Icon name="error" size={12} strokeWidth={1.6} /> {errorCount}
+            </span>
+            <span className="sb-warning">
+              <Icon name="warning" size={12} strokeWidth={1.6} /> {warningCount}
+            </span>
           </button>
         )}
       </div>
@@ -95,7 +104,10 @@ export default function StatusBar({
                       if (enc !== encoding) onSetEncoding(enc)
                     }}
                   >
-                    {enc === encoding ? '✓ ' : ''}{enc}
+                    <span className="statusbar-dropdown-check">
+                      {enc === encoding ? <Icon name="check" size={12} /> : null}
+                    </span>
+                    {enc}
                   </button>
                 ))}
               </div>
@@ -124,7 +136,10 @@ export default function StatusBar({
                       if (item.value !== eol) onSetEol(item.value)
                     }}
                   >
-                    {item.value === eol ? '✓ ' : ''}{item.label}
+                    <span className="statusbar-dropdown-check">
+                      {item.value === eol ? <Icon name="check" size={12} /> : null}
+                    </span>
+                    {item.label}
                   </button>
                 ))}
               </div>

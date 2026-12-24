@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import Icon from '../common/Icon';
 import './ExtensionsPane.css';
 
 const api = window.electronAPI;
@@ -130,7 +131,7 @@ export default function ExtensionsPane({ onOpenExtension }) {
           {ext.icon ? (
             <img src={ext.icon} alt="icon" onError={(e) => { e.target.style.display = 'none'; }} />
           ) : (
-            <div className="extension-icon-placeholder">🧩</div>
+            <div className="extension-icon-placeholder"><Icon name="extensions" size={22} strokeWidth={1.4} /></div>
           )}
         </div>
         <div className="extension-details">
@@ -140,8 +141,8 @@ export default function ExtensionsPane({ onOpenExtension }) {
             <span className="extension-publisher">{ext.publisher}</span>
             {isMarketplace && (
               <>
-                <span className="extension-downloads">↓ {downloads}</span>
-                <span className="extension-rating">★ {rating}</span>
+                <span className="extension-downloads"><Icon name="download" size={11} /> {downloads}</span>
+                <span className="extension-rating"><Icon name="star" size={10} /> {rating}</span>
               </>
             )}
             {!isMarketplace && ext.version && <span className="extension-version">v{ext.version}</span>}

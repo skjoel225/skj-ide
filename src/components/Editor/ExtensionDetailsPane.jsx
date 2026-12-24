@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
+import Icon from '../common/Icon';
 import './ExtensionDetailsPane.css';
 
 const api = window.electronAPI;
@@ -93,7 +94,7 @@ export default function ExtensionDetailsPane({ extension, onClose }) {
           {extension.icon ? (
             <img src={extension.icon} alt={`${extension.name} icon`} onError={(e) => { e.target.style.display = 'none'; }} />
           ) : (
-            <div className="ext-placeholder-large">🧩</div>
+            <div className="ext-placeholder-large"><Icon name="extensions" size={48} strokeWidth={1.3} /></div>
           )}
         </div>
         <div className="ext-info-large">
@@ -105,8 +106,8 @@ export default function ExtensionDetailsPane({ extension, onClose }) {
           <div className="ext-description">{extension.description}</div>
           
           <div className="ext-stats">
-            <span className="ext-stat-badge">↓ {downloads}</span>
-            <span className="ext-stat-badge">★ {rating}</span>
+            <span className="ext-stat-badge"><Icon name="download" size={12} /> {downloads}</span>
+            <span className="ext-stat-badge"><Icon name="star" size={11} /> {rating}</span>
           </div>
 
           <div className="ext-actions">

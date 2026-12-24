@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { DiffEditor } from '@monaco-editor/react';
 import { detectLanguage } from '../../utils/languageDetector';
+import Icon from '../common/Icon';
 import './DiffViewer.css';
 
 const api = window.electronAPI;
@@ -74,7 +75,7 @@ export default function DiffViewer({ projectRoot, filePath, staged, onClose }) {
             <span className="diffviewer-label">{staged ? 'Staged' : 'Working Tree'}</span>
             <span className="diffviewer-path" title={filePath}>{filePath}</span>
           </div>
-          <button className="diffviewer-close" onClick={onClose} aria-label="Close">✕</button>
+          <button className="diffviewer-close" onClick={onClose} aria-label="Close"><Icon name="close" size={14} /></button>
         </div>
         <div className="diffviewer-body">
           {loading && <div className="diffviewer-status">Loading diff…</div>}

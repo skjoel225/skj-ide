@@ -45,10 +45,14 @@
   border: none;
   color: var(--text-secondary);
   cursor: pointer;
-  font-size: 11px;
   padding: 2px 2px;
   flex-shrink: 0;
-  width: 16px;
+  width: 18px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
 }
 
 .search-toggle:hover {
@@ -79,7 +83,7 @@
 }
 
 .search-flag.active {
-  background: rgba(124, 106, 247, 0.2);
+  background: rgba(77, 141, 240, 0.2);
   border-color: var(--brand-primary);
   color: var(--text-primary);
 }
@@ -140,7 +144,7 @@
 }
 
 .search-highlight {
-  background: rgba(124, 106, 247, 0.45);
+  background: rgba(77, 141, 240, 0.45);
   color: #fff;
   border-radius: 2px;
   padding: 0 1px;
@@ -196,15 +200,24 @@
 }
 
 .search-file-path {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 12px;
-  font-weight: 600;
-  color: var(--text-primary);
+  font-weight: 500;
+  color: var(--text-secondary);
   cursor: pointer;
-  padding: 4px;
+  padding: 4px 6px;
   border-radius: var(--radius-sm);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-width: 0;
+}
+.search-file-path:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+.search-file-name {
+  flex: 1;
+  min-width: 0;
 }
 
 .search-file-path:hover {

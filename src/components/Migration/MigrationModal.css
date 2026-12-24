@@ -124,3 +124,20 @@
   background: var(--surface-glass);
   color: var(--text-primary, #fff);
 }
+
+.migration-list li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.migration-list li .ui-icon {
+  color: var(--text-success);
+}
+.preview-ok,
+.preview-warn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.preview-ok .ui-icon { color: var(--text-success); }
+.preview-warn .ui-icon { color: var(--text-warning); }

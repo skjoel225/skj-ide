@@ -1,51 +1,68 @@
 .statusbar {
   height: var(--statusbar-height);
-  background: var(--brand-primary);
+  flex-shrink: 0;
+  background: var(--statusbar-bg);
+  border-top: 1px solid var(--statusbar-border);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 var(--spacing-sm);
-  flex-shrink: 0;
+  padding: 0 6px;
   font-size: var(--font-size-xs);
   font-weight: 500;
-  color: rgba(255,255,255,0.9);
-  letter-spacing: 0.2px;
+  color: var(--statusbar-fg);
+  letter-spacing: 0.1px;
 }
 
-.statusbar-left, .statusbar-right {
+.statusbar-left,
+.statusbar-right {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
+  min-width: 0;
 }
 
 .statusbar-item {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
+  gap: 5px;
+  height: 22px;
+  padding: 0 7px;
   border-radius: var(--radius-sm);
   cursor: default;
-  transition: background var(--transition-fast);
-  max-width: 200px;
+  transition: background var(--transition-fast), color var(--transition-fast);
+  max-width: 220px;
+  white-space: nowrap;
 }
 
 .statusbar-item:hover {
-  background: rgba(255,255,255,0.15);
+  background: var(--statusbar-hover);
+  color: var(--statusbar-fg-strong);
   cursor: pointer;
 }
 
-.statusbar-icon {
-  font-size: 11px;
-  line-height: 1;
+.statusbar-online-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--text-success);
+}
+.statusbar-online-dot.offline {
+  background: var(--text-error);
 }
 
 .statusbar-brand {
-  font-weight: 700;
-  letter-spacing: 0.5px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  color: var(--statusbar-fg-strong);
 }
 
 .statusbar-lang {
-  font-weight: 600;
+  color: var(--statusbar-fg-strong);
+}
+
+.statusbar-file .ft-icon {
+  font-size: 6.5px;
 }
 
 .statusbar-menu-wrap {
@@ -56,29 +73,30 @@
 .statusbar-btn {
   background: transparent;
   border: none;
-  color: rgba(255, 255, 255, 0.9);
+  color: var(--statusbar-fg);
   font: inherit;
   letter-spacing: inherit;
 }
 
 .statusbar-btn:disabled {
   cursor: default;
-  opacity: 0.85;
+  opacity: 0.9;
 }
 
 .statusbar-btn:not(:disabled):hover,
 .statusbar-btn.open {
-  background: rgba(255, 255, 255, 0.15);
+  background: var(--statusbar-hover);
+  color: var(--statusbar-fg-strong);
 }
 
 .statusbar-dropdown {
   position: absolute;
   bottom: calc(100% + 6px);
   right: 0;
-  min-width: 170px;
+  min-width: 180px;
   background: var(--bg-elevated);
   border: 1px solid var(--surface-border-strong);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   box-shadow: var(--shadow-lg);
   padding: 4px;
   z-index: 10001;
@@ -87,12 +105,15 @@
 }
 
 .statusbar-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   text-align: left;
   background: transparent;
   border: none;
   color: var(--text-primary);
   font-size: 12px;
-  padding: 6px 10px;
+  padding: 5px 8px;
   border-radius: var(--radius-sm);
   cursor: pointer;
   white-space: nowrap;
@@ -103,17 +124,34 @@
 }
 
 .statusbar-dropdown-item.current {
+  color: var(--text-accent);
+}
+
+.statusbar-dropdown-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
   color: var(--brand-primary);
 }
 
 .statusbar-problems {
-  gap: 8px;
+  gap: 10px;
+}
+
+.sb-error,
+.sb-warning {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
 }
 
 .sb-error {
-  color: #ffc2c2;
+  color: var(--text-error);
 }
 
 .sb-warning {
-  color: #ffe6a3;
+  color: var(--text-warning);
 }
