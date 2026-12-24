@@ -85,6 +85,7 @@ export default function TabBar({ tabs, activeTab, onSelect, onClose, onReorder }
           const name = tab.name || basename(tab.path)
           const isActive = tab.path === activeTab
           const isExtension = tab.type === 'extension' || String(tab.path).startsWith('extension:')
+          const isCompare = tab.type === 'compare' || String(tab.path).startsWith('compare:')
           const isDropBefore = dropTarget && dropTarget.path === tab.path && dropTarget.side === 'before'
           const isDropAfter = dropTarget && dropTarget.path === tab.path && dropTarget.side === 'after'
           return (
@@ -103,7 +104,9 @@ export default function TabBar({ tabs, activeTab, onSelect, onClose, onReorder }
               onDrop={(e) => handleDrop(e, tab.path)}
               onDragEnd={handleDragEnd}
             >
-              {isExtension ? (
+              {isCompare ? (
+                <span className="tab-ext-icon"><Icon name="diff" size={13} strokeWidth={1.4} /></span>
+              ) : isExtension ? (
                 <span className="tab-ext-icon"><Icon name="extensions" size={14} strokeWidth={1.4} /></span>
               ) : (
                 <FileTypeIcon name={name} size={14} />

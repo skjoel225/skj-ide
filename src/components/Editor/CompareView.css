@@ -1,0 +1,101 @@
+.compare-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--bg-base);
+}
+
+.compare-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  height: 32px;
+  flex-shrink: 0;
+  padding: 0 10px;
+  background: var(--bg-deep);
+  border-bottom: 1px solid var(--surface-border);
+}
+
+.compare-titles {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-muted);
+}
+
+.compare-side {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.compare-tag {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+.compare-tag.modified {
+  background: var(--accent-soft);
+  color: var(--text-accent);
+}
+
+.compare-name {
+  font-size: 12px;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+}
+
+.compare-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.compare-btn {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--surface-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.compare-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.compare-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+}
+.compare-close:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.compare-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.compare-body > div {
+  height: 100%;
+}

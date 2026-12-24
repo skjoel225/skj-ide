@@ -56,6 +56,14 @@ function createWindow() {
   })
   ipcMain.on('window:close', () => win.close())
   ipcMain.on('window:new', () => createWindow())
+  ipcMain.on('window:setZoom', (_, factor) => {
+    try {
+      const value = Math.min(1.5, Math.max(0.75, Number(factor) || 1))
+      win.webContents.setZoomFactor(value)
+    } catch {
+      // Ignore invalid zoom values.
+    }
+  })
 
   // Send maximize state changes
   win.on('maximize', () => win.webContents.send('window:maximized', true))

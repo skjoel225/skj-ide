@@ -125,11 +125,31 @@ export default function SettingsModal({ onClose, projectRoot }) {
             {activeTab === 'general' && (
               <>
                 <h3 className="settings-section-title">Apparence</h3>
-                <SettingRow label="Thème" description="Thème de l'interface et de l'éditeur.">
+                <SettingRow label="Thème" description="Thème de l'interface et de l'éditeur (Monaco synchronisé).">
                   <select value={settings.theme} onChange={e => update('theme', e.target.value)}>
                     <option value="dark">Dark</option>
                     <option value="light">Light</option>
                     <option value="synthwave">Synthwave</option>
+                  </select>
+                </SettingRow>
+                <SettingRow label="Densité de l'interface" description="Compacte réduit la hauteur des barres, onglets et listes.">
+                  <select
+                    value={settings.uiDensity || 'comfortable'}
+                    onChange={e => update('uiDensity', e.target.value)}
+                  >
+                    <option value="comfortable">Confortable</option>
+                    <option value="compact">Compacte</option>
+                  </select>
+                </SettingRow>
+                <SettingRow label="Taille de l'interface" description="Zoom global de la fenêtre (interface, éditeur et terminal).">
+                  <select
+                    value={Number(settings.uiZoom) || 100}
+                    onChange={e => update('uiZoom', Number(e.target.value))}
+                  >
+                    <option value={90}>90 %</option>
+                    <option value={100}>100 %</option>
+                    <option value={110}>110 %</option>
+                    <option value={125}>125 %</option>
                   </select>
                 </SettingRow>
 

@@ -265,6 +265,24 @@ class GitService {
     const res = await runGit(projectRoot, ['fetch', '--all']);
     return res.ok ? { success: true } : { success: false, error: res.error };
   }
+
+  /** Clone a remote repository into a sub-folder of parentDir. */
+  async clone(url, parentDir) {
+    const cleanUrl = String(url || '').trim();
+    if (!cleanUrl) return { success: false, error: "L'adresse du dépôt est manquante." };
+    const targetParent = String(parentDir || '').trim();
+    if (!targetParent) return { success: false, error: 'Choisissez un dossier de destination.' };
+    const name =
+      cleanUrl
+        .replace(/[\\/]+$/, '')
+        .split(/[\\/:]/)
+        .pop()
+        .replace(/\.git$/i, '') || 'depot';
+    const res = await runGit(targetParent, ['clone', '--', cleanUrl, name]);
+    if (!res.ok) return { success: false, error: res.error || 'Clonage impossible.' };
+    const path = require('path');
+    return { success: true, path: path.join(targetParent, name), output: (res.stdout + res.stderr).trim() };
+  }
 }
 
 module.exports = new GitService();

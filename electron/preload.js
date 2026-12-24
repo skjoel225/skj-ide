@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     maximize: () => ipcRenderer.send('window:maximize'),
     close: () => ipcRenderer.send('window:close'),
     new: () => ipcRenderer.send('window:new'),
+    setZoom: (factor) => ipcRenderer.send('window:setZoom', factor),
     onMaximized: (cb) => ipcRenderer.on('window:maximized', (_, val) => cb(val)),
   },
 
@@ -136,6 +137,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     pull: (projectRoot) => ipcRenderer.invoke('git:pull', projectRoot),
     push: (projectRoot) => ipcRenderer.invoke('git:push', projectRoot),
     fetch: (projectRoot) => ipcRenderer.invoke('git:fetch', projectRoot),
+    clone: (url, parentDir) => ipcRenderer.invoke('git:clone', url, parentDir),
   },
 
   // ─── Formatter ────────────────────────────────────────────────────

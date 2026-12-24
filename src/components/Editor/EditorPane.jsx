@@ -1,5 +1,6 @@
-import React, { useRef, useEffect, useCallback, useState } from 'react'
+import React, { useRef, useEffect, useCallback, useState, useMemo } from 'react'
 import Editor from '@monaco-editor/react'
+import ReactMarkdown from 'react-markdown'
 import { emmetHTML, emmetCSS, emmetJSX } from 'emmet-monaco-es'
 import { detectLanguage } from '../../utils/languageDetector'
 import { collaborationService } from '../../services/collaborationService'
@@ -8,6 +9,8 @@ import { commandService } from '../../services/commandService'
 import { snippetService } from '../../services/snippetService'
 import { DEFAULT_SETTINGS } from '../../services/settingsService'
 import BrandMark from '../common/BrandMark'
+import Icon from '../common/Icon'
+import { extractSymbols } from '../../utils/symbolParser'
 import './EditorPane.css'
 
 // Monaco's TypeScript worker decides between JS and TS from the model URI
@@ -41,24 +44,24 @@ const SKJ_THEME = {
     { token: 'operator', foreground: '56b6c2' },
   ],
   colors: {
-    'editor.background': '#141420',
-    'editor.foreground': '#e8e8f4',
-    'editorLineNumber.foreground': '#3c3c5a',
-    'editorLineNumber.activeForeground': '#7c6af7',
-    'editor.lineHighlightBackground': '#1a1a2e',
-    'editor.selectionBackground': '#3d3a6a',
-    'editor.inactiveSelectionBackground': '#2d2a5a',
-    'editorCursor.foreground': '#7c6af7',
-    'editorIndentGuide.background': '#1e1e32',
-    'editorIndentGuide.activeBackground': '#3c3c5a',
-    'editor.findMatchBackground': '#7c6af750',
-    'editor.findMatchHighlightBackground': '#5b8af030',
-    'editorBracketMatch.background': '#3d3a6a',
-    'editorBracketMatch.border': '#7c6af7',
-    'scrollbarSlider.background': '#2a2a4840',
-    'scrollbarSlider.hoverBackground': '#3a3a6040',
-    'scrollbarSlider.activeBackground': '#4a4a7040',
-    'minimap.background': '#111118',
+    'editor.background': '#13161d',
+    'editor.foreground': '#dfe4ec',
+    'editorLineNumber.foreground': '#3c4654',
+    'editorLineNumber.activeForeground': '#6ea8ff',
+    'editor.lineHighlightBackground': '#1b202a',
+    'editor.selectionBackground': '#2b4a7a',
+    'editor.inactiveSelectionBackground': '#22344f',
+    'editorCursor.foreground': '#4d8df0',
+    'editorIndentGuide.background': '#1e2530',
+    'editorIndentGuide.activeBackground': '#3a4658',
+    'editor.findMatchBackground': '#4d8df066',
+    'editor.findMatchHighlightBackground': '#4d8df033',
+    'editorBracketMatch.background': '#2b3442',
+    'editorBracketMatch.border': '#4d8df0',
+    'scrollbarSlider.background': '#ffffff14',
+    'scrollbarSlider.hoverBackground': '#ffffff22',
+    'scrollbarSlider.activeBackground': '#ffffff30',
+    'minimap.background': '#101319',
   },
 }
 
@@ -99,6 +102,93 @@ const SKJ_LIGHT_THEME = {
   },
 }
 
+// Thème Synthwave pour l'éditeur (aligné sur le thème d'interface)
+const SKJ_SYNTHWAVE_THEME = {
+  base: 'vs-dark',
+  inherit: true,
+  rules: [
+    { token: 'comment', foreground: '6c7ab0', fontStyle: 'italic' },
+    { token: 'keyword', foreground: 'ff2a6d' },
+    { token: 'string', foreground: '05d9e8' },
+    { token: 'number', foreground: 'f9c74f' },
+    { token: 'type', foreground: 'f9e79f' },
+    { token: 'class', foreground: 'f9e79f' },
+    { token: 'function', foreground: '8be9fd' },
+    { token: 'variable', foreground: 'd1f7ff' },
+    { token: 'operator', foreground: 'ff7eb6' },
+  ],
+  colors: {
+    'editor.background': '#0a0a3a',
+    'editor.foreground': '#d1f7ff',
+    'editorLineNumber.foreground': '#3b4a8a',
+    'editorLineNumber.activeForeground': '#05d9e8',
+    'editor.lineHighlightBackground': '#10104a',
+    'editor.selectionBackground': '#ff2a6d55',
+    'editor.inactiveSelectionBackground': '#ff2a6d33',
+    'editorCursor.foreground': '#ff2a6d',
+    'editorIndentGuide.background': '#1a1a5a',
+    'editorIndentGuide.activeBackground': '#ff2a6d66',
+    'editor.findMatchBackground': '#05d9e855',
+    'editor.findMatchHighlightBackground': '#05d9e833',
+    'editorBracketMatch.background': '#1c1c6a',
+    'editorBracketMatch.border': '#05d9e8',
+    'scrollbarSlider.background': '#ff2a6d33',
+    'scrollbarSlider.hoverBackground': '#ff2a6d55',
+    'scrollbarSlider.activeBackground': '#05d9e855',
+    'minimap.background': '#050a30',
+  },
+}
+
+function monacoThemeFor(theme) {
+  if (theme === 'light') return 'skj-light'
+  if (theme === 'synthwave') return 'skj-synthwave'
+  return 'skj-dark'
+}
+
+const MD_COMPONENTS = {
+  a: ({ node, href, children, ...props }) => (
+    <a
+      {...props}
+      href={href}
+      onClick={(e) => {
+        e.preventDefault()
+        if (href) {
+          try {
+            window.electronAPI?.shell?.openExternal?.(href)
+          } catch {
+            // Ignore.
+          }
+        }
+      }}
+    >
+      {children}
+    </a>
+  ),
+}
+
+const KIND_LABELS = {
+  function: 'ƒ',
+  method: 'ƒ',
+  class: 'C',
+  type: 'T',
+  style: '#',
+  tag: '<>',
+  key: '{',
+  heading: 'H',
+}
+
+function buildBreadcrumbs(filePath, projectRoot) {
+  if (!filePath) return []
+  const norm = (s) => String(s || '').replace(/\\/g, '/').replace(/\/+$/, '')
+  const fp = norm(filePath)
+  const root = norm(projectRoot)
+  let rel = fp
+  if (root && fp.toLowerCase().startsWith(root.toLowerCase() + '/')) {
+    rel = fp.slice(root.length + 1)
+  }
+  return rel.split('/').filter(Boolean)
+}
+
 export default function EditorPane({ activeTab, tabs, onChange, onCursorChange, onSave, theme = 'dark', settings = DEFAULT_SETTINGS, registerGlobal = true, projectRoot = '', breakpoints = {}, onToggleBreakpoint, debugFrame = null }) {
   const editorRef = useRef(null)
   const monacoRef = useRef(null)
@@ -114,6 +204,40 @@ export default function EditorPane({ activeTab, tabs, onChange, onCursorChange, 
   const tabsRef = useRef(tabs)
   const toggleBreakpointRef = useRef(onToggleBreakpoint)
   const [monacoReady, setMonacoReady] = useState(false)
+  const [outlineOpen, setOutlineOpen] = useState(false)
+  const [previewOpen, setPreviewOpen] = useState(false)
+
+  const fileExt = activeFile ? String(activeFile.path).split('.').pop().toLowerCase() : ''
+  const isMarkdownFile = ['md', 'markdown', 'mdx'].includes(fileExt)
+  const isHtmlFile = ['html', 'htm'].includes(fileExt)
+  const canPreview = isMarkdownFile || isHtmlFile
+
+  // Ferme les panneaux annexes quand on change de fichier.
+  useEffect(() => {
+    setOutlineOpen(false)
+    setPreviewOpen(false)
+  }, [activeTab])
+
+  // Commandes / événements pour basculer le plan ou l'aperçu.
+  useEffect(() => {
+    const onToggleOutline = () => setOutlineOpen((v) => !v)
+    const onTogglePreview = () => setPreviewOpen((v) => !v)
+    window.addEventListener('skj:toggle-outline', onToggleOutline)
+    window.addEventListener('skj:toggle-preview', onTogglePreview)
+    return () => {
+      window.removeEventListener('skj:toggle-outline', onToggleOutline)
+      window.removeEventListener('skj:toggle-preview', onTogglePreview)
+    }
+  }, [])
+
+  const symbols = useMemo(
+    () => (activeFile ? extractSymbols(activeFile.content || '', activeFile.path) : []),
+    [activeFile?.path, activeFile?.content]
+  )
+  const breadcrumbs = useMemo(
+    () => buildBreadcrumbs(activeFile?.path, projectRoot),
+    [activeFile?.path, projectRoot]
+  )
 
   useEffect(() => {
     activeTabRef.current = activeTab
@@ -135,7 +259,7 @@ export default function EditorPane({ activeTab, tabs, onChange, onCursorChange, 
   useEffect(() => {
     themeRef.current = theme
     if (monacoRef.current) {
-      monacoRef.current.editor.setTheme(theme === 'light' ? 'skj-light' : 'skj-dark')
+      monacoRef.current.editor.setTheme(monacoThemeFor(theme))
     }
   }, [theme])
 
@@ -151,7 +275,8 @@ export default function EditorPane({ activeTab, tabs, onChange, onCursorChange, 
     // Define custom themes and apply the active one
     monaco.editor.defineTheme('skj-dark', SKJ_THEME)
     monaco.editor.defineTheme('skj-light', SKJ_LIGHT_THEME)
-    monaco.editor.setTheme(themeRef.current === 'light' ? 'skj-light' : 'skj-dark')
+    monaco.editor.defineTheme('skj-synthwave', SKJ_SYNTHWAVE_THEME)
+    monaco.editor.setTheme(monacoThemeFor(themeRef.current))
 
     // Initialize Emmet for HTML, CSS, and JSX
     try {
@@ -221,6 +346,63 @@ export default function EditorPane({ activeTab, tabs, onChange, onCursorChange, 
       monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS,
       () => { if (onSave) onSave() }
     )
+
+    // Actions IA sur une sélection (menu contextuel de l'éditeur).
+    const runSelectionAction = (mode, ed) => {
+      const model = ed.getModel()
+      const selection = ed.getSelection()
+      if (!model || !selection) return
+      const text = model.getValueInRange(selection)
+      if (!text.trim()) return
+      const filePath = activeTabRef.current || 'fichier actif'
+      const startLine = selection.startLineNumber
+      const endLine = selection.endLineNumber
+      const snippet = text
+        .replace(/```/g, "'''")
+        .replace(/\s*\n\s*/g, ' ⏎ ')
+        .trim()
+        .slice(0, 1800)
+      const prompts = {
+        explain: `Explique ce code (${filePath}, lignes ${startLine} à ${endLine}) : ${snippet}`,
+        refactor: `Refactorise ce code (${filePath}, lignes ${startLine} à ${endLine}) sans changer son comportement, puis montre le résultat : ${snippet}`,
+        tests: `Génère des tests unitaires pour ce code (${filePath}, lignes ${startLine} à ${endLine}) : ${snippet}`,
+        send: `Contexte du fichier ${filePath} (lignes ${startLine} à ${endLine}) : ${snippet}`,
+      }
+      window.dispatchEvent(new CustomEvent('skj:send-to-skjcode', { detail: { text: prompts[mode] } }))
+    }
+    const aiGroup = '1_skj_ai'
+    editor.addAction({
+      id: 'skj.ai.explainSelection',
+      label: 'Expliquer avec SKJ Code',
+      contextMenuGroupId: aiGroup,
+      contextMenuOrder: 1,
+      precondition: 'editorHasSelection',
+      run: (ed) => runSelectionAction('explain', ed),
+    })
+    editor.addAction({
+      id: 'skj.ai.refactorSelection',
+      label: 'Refactorer avec SKJ Code',
+      contextMenuGroupId: aiGroup,
+      contextMenuOrder: 2,
+      precondition: 'editorHasSelection',
+      run: (ed) => runSelectionAction('refactor', ed),
+    })
+    editor.addAction({
+      id: 'skj.ai.testsSelection',
+      label: 'Générer des tests avec SKJ Code',
+      contextMenuGroupId: aiGroup,
+      contextMenuOrder: 3,
+      precondition: 'editorHasSelection',
+      run: (ed) => runSelectionAction('tests', ed),
+    })
+    editor.addAction({
+      id: 'skj.ai.sendSelection',
+      label: 'Envoyer à SKJ Code',
+      contextMenuGroupId: aiGroup,
+      contextMenuOrder: 4,
+      precondition: 'editorHasSelection',
+      run: (ed) => runSelectionAction('send', ed),
+    })
 
     // Clicking the glyph margin toggles a breakpoint for the current file.
     editor.onMouseDown((event) => {
@@ -504,13 +686,47 @@ export default function EditorPane({ activeTab, tabs, onChange, onCursorChange, 
 
   return (
     <div className="editor-pane">
+      <div className="editor-breadcrumbs">
+        <div className="editor-crumbs" title={activeFile.path}>
+          {breadcrumbs.map((segment, index) => (
+            <React.Fragment key={`${segment}-${index}`}>
+              {index > 0 && <Icon name="chevronRight" size={10} strokeWidth={1.8} />}
+              <span className={`editor-crumb ${index === breadcrumbs.length - 1 ? 'current' : ''}`}>
+                {segment}
+              </span>
+            </React.Fragment>
+          ))}
+        </div>
+        <div className="editor-bar-actions">
+          <button
+            type="button"
+            className={`editor-bar-btn ${outlineOpen ? 'active' : ''}`}
+            onClick={() => setOutlineOpen((v) => !v)}
+            title="Plan du fichier (symboles)"
+          >
+            <Icon name="list" size={13} strokeWidth={1.5} /> Symboles
+          </button>
+          {canPreview && (
+            <button
+              type="button"
+              className={`editor-bar-btn ${previewOpen ? 'active' : ''}`}
+              onClick={() => setPreviewOpen((v) => !v)}
+              title={isMarkdownFile ? 'Aperçu Markdown côte à côte' : 'Aperçu HTML intégré'}
+            >
+              <Icon name="eye" size={13} strokeWidth={1.5} /> Aperçu
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="editor-workbench">
+        <div className="editor-main">
       <Editor
         key={activeFile.path}
         value={activeFile.content ?? ''}
         language={language}
         path={toMonacoPath(activeFile.path)}
         keepCurrentModel
-        theme={theme === 'light' ? 'skj-light' : 'skj-dark'}
+        theme={monacoThemeFor(theme)}
         onChange={(val) => onChange(activeFile.path, val ?? '')}
         onMount={handleEditorDidMount}
         options={{
@@ -550,6 +766,69 @@ export default function EditorPane({ activeTab, tabs, onChange, onCursorChange, 
           </div>
         }
       />
+
+          {outlineOpen && (
+            <div className="editor-outline" role="region" aria-label="Plan du fichier">
+              <div className="editor-outline-head">
+                <span>Plan du fichier</span>
+                <button
+                  type="button"
+                  onClick={() => setOutlineOpen(false)}
+                  aria-label="Fermer le plan"
+                  title="Fermer"
+                >
+                  <Icon name="close" size={11} strokeWidth={1.6} />
+                </button>
+              </div>
+              {symbols.length === 0 ? (
+                <div className="editor-outline-empty">Aucun symbole détecté dans ce fichier.</div>
+              ) : (
+                <div className="editor-outline-list">
+                  {symbols.map((symbol, index) => (
+                    <button
+                      key={`${symbol.line}-${symbol.name}-${index}`}
+                      type="button"
+                      className="editor-outline-item"
+                      onClick={() => {
+                        try {
+                          editorService.revealLine(symbol.line)
+                        } catch {
+                          // Ignore.
+                        }
+                        setOutlineOpen(false)
+                      }}
+                      title={`Ligne ${symbol.line}`}
+                    >
+                      <span className={`editor-outline-kind kind-${symbol.kind}`}>
+                        {KIND_LABELS[symbol.kind] || '•'}
+                      </span>
+                      <span className="editor-outline-name truncate">{symbol.name}</span>
+                      <span className="editor-outline-line">{symbol.line}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {canPreview && previewOpen && (
+          <div className="editor-preview-pane">
+            {isMarkdownFile ? (
+              <div className="md-preview">
+                <ReactMarkdown components={MD_COMPONENTS}>{activeFile.content || ''}</ReactMarkdown>
+              </div>
+            ) : (
+              <iframe
+                className="html-preview-frame"
+                title="Aperçu HTML"
+                sandbox="allow-scripts allow-forms allow-modals"
+                srcDoc={activeFile.content || ''}
+              />
+            )}
+          </div>
+        )}
+      </div>
     </div>
   )
 }

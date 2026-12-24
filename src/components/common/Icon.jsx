@@ -189,6 +189,20 @@ const ICONS = {
       <path d="M8 5v3.2l2.3 1.4" />
     </>
   ),
+  eye: (
+    <>
+      <path d="M1.5 8s2.3-4.2 6.5-4.2S14.5 8 14.5 8s-2.3 4.2-6.5 4.2S1.5 8 1.5 8z" />
+      <circle cx="8" cy="8" r="2" />
+    </>
+  ),
+  list: (
+    <>
+      <path d="M5.5 4h8M5.5 8h8M5.5 12h8" />
+      <circle cx="2.6" cy="4" r=".7" fill="currentColor" stroke="none" />
+      <circle cx="2.6" cy="8" r=".7" fill="currentColor" stroke="none" />
+      <circle cx="2.6" cy="12" r=".7" fill="currentColor" stroke="none" />
+    </>
+  ),
   warning: (
     <>
       <path d="M8 2.2l6.3 11.1H1.7z" />

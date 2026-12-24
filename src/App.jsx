@@ -3,26 +3,23 @@ import TitleBar from './components/TitleBar/TitleBar'
 import FileTree from './components/Explorer/FileTree'
 import ContextMenu from './components/Explorer/ContextMenu'
 import TabBar from './components/Editor/TabBar'
-import EditorPane from './components/Editor/EditorPane'
-import ExtensionDetailsPane from './components/Editor/ExtensionDetailsPane'
 import TerminalTabs from './components/Terminal/TerminalTabs'
 import ActivityBar from './components/ActivityBar/ActivityBar'
 import SearchPane from './components/Sidebar/SearchPane'
 import SourceControlPane from './components/Sidebar/SourceControlPane'
 import ExtensionsPane from './components/Sidebar/ExtensionsPane'
 import StatusBar from './components/StatusBar/StatusBar'
-import QuickOpen from './components/QuickOpen/QuickOpen'
 import SkjCodePanel from './components/SkjCode/SkjCodePanel'
 import MigrationModal from './components/Migration/MigrationModal'
 import CollaborationModal from './components/Collaboration/CollaborationModal'
 import PermissionsModal from './components/Collaboration/PermissionsModal'
 import UpdateNotification from './components/Updater/UpdateNotification'
-import CommandPalette from './components/CommandPalette/CommandPalette'
-import SettingsModal from './components/Settings/SettingsModal'
-import TasksModal from './components/Tasks/TasksModal'
-import DebugPane from './components/Debug/DebugPane'
+import StartCenter from './components/Start/StartCenter'
+import WhatsNewModal from './components/WhatsNew/WhatsNewModal'
 import Icon from './components/common/Icon'
 import ToastContainer from './components/common/ToastContainer'
+import { applyTemplate } from './services/templateService'
+import { APP_VERSION } from './data/whatsNew'
 import { fileService } from './services/fileService'
 import { projectService } from './services/projectService'
 import { collaborationService } from './services/collaborationService'
@@ -37,6 +34,26 @@ import { basename, dirname, joinPath, validateFilename } from './utils/pathUtils
 import './App.css'
 
 const api = window.electronAPI
+
+// Chargement différé des composants lourds (Monaco, panneaux) pour accélérer
+// le démarrage à froid.
+const EditorPane = React.lazy(() => import('./components/Editor/EditorPane'))
+const ExtensionDetailsPane = React.lazy(() => import('./components/Editor/ExtensionDetailsPane'))
+const CompareView = React.lazy(() => import('./components/Editor/CompareView'))
+const SettingsModal = React.lazy(() => import('./components/Settings/SettingsModal'))
+const TasksModal = React.lazy(() => import('./components/Tasks/TasksModal'))
+const CommandPalette = React.lazy(() => import('./components/CommandPalette/CommandPalette'))
+const QuickOpen = React.lazy(() => import('./components/QuickOpen/QuickOpen'))
+const DebugPane = React.lazy(() => import('./components/Debug/DebugPane'))
+
+function EditorLoading() {
+  return (
+    <div className="editor-loading">
+      <div className="editor-loading-spinner" />
+      Chargement…
+    </div>
+  )
+}
 
 function readStoredBool(key, fallback) {
   try {
@@ -106,6 +123,7 @@ export default function App() {
   const fileDragDepthRef = useRef(0)
   const [showMigrationModal, setShowMigrationModal] = useState(true)
   const [showSettings, setShowSettings] = useState(false)
+  const [showWhatsNew, setShowWhatsNew] = useState(false)
   const [isCommandPaletteVisible, setIsCommandPaletteVisible] = useState(false)
   const [settings, setSettings] = useState(() => settingsService.getAll())
   const [problems, setProblems] = useState([])
@@ -334,6 +352,28 @@ export default function App() {
     document.documentElement.setAttribute('data-theme', theme === 'dark' ? '' : theme)
   }, [theme])
 
+  // Zoom de l'interface (fenêtre Electron) mémorisé dans les paramètres.
+  useEffect(() => {
+    const factor = Math.min(1.5, Math.max(0.75, (Number(settings.uiZoom) || 100) / 100))
+    try {
+      window.electronAPI?.window?.setZoom?.(factor)
+    } catch {
+      // Ignore.
+    }
+  }, [settings.uiZoom])
+
+  // Fenêtre « Quoi de neuf » : une seule fois par version, après la migration.
+  useEffect(() => {
+    if (showMigrationModal) return undefined
+    try {
+      if (localStorage.getItem('skj.whatsNewSeen') === APP_VERSION) return undefined
+    } catch {
+      return undefined
+    }
+    const timer = setTimeout(() => setShowWhatsNew(true), 450)
+    return () => clearTimeout(timer)
+  }, [showMigrationModal])
+
   useEffect(() => {
     const handleOnline = () => setIsOnline(true)
     const handleOffline = () => setIsOnline(false)
@@ -354,7 +394,8 @@ export default function App() {
           projectName,
           workspaceFolders: workspaceFolders.map(f => ({ path: f.path, name: f.name })),
           // Keep unsaved content so a restart does not lose work (hot exit).
-          tabs: tabs.map(t => ({
+          // Les onglets de comparaison (éphémères) ne sont pas restaurés.
+          tabs: tabs.filter(t => t.type !== 'compare').map(t => ({
             path: t.path,
             isDirty: !!t.isDirty,
             content: t.isDirty ? t.content : undefined,
@@ -393,7 +434,7 @@ export default function App() {
       
       // Update recent projects
       setRecentProjects(prev => {
-        const newRecents = [{ path: folderPath, name: pName }, ...prev.filter(p => p.path !== folderPath)].slice(0, 10)
+        const newRecents = [{ path: folderPath, name: pName, at: Date.now() }, ...prev.filter(p => p.path !== folderPath)].slice(0, 10)
         localStorage.setItem('skj.recentProjects', JSON.stringify(newRecents))
         return newRecents
       })
@@ -931,8 +972,15 @@ export default function App() {
       case 'reveal':
         try { await api.shell.showItemInFolder(node.path) } catch { /* ignore */ }
         break
+      case 'compare':
+        if (!activeTab || activeTab.startsWith('extension:') || activeTab.startsWith('compare:')) {
+          toastService.info('Comparaison', "Ouvrez d'abord un fichier à comparer.", { duration: 2200 })
+          break
+        }
+        await openCompareFiles(activeTab, node.path)
+        break
     }
-  }, [openFile])
+  }, [openFile, activeTab])
 
   const refreshTree = async () => {
     if (!projectRoot) return
@@ -989,6 +1037,87 @@ export default function App() {
       toastService.error('Déplacement impossible', err.message || String(err))
     }
   }, [refreshTree])
+
+  // ─── Comparer deux fichiers (diff en lecture seule) ───────────────
+  const openCompareFiles = useCallback(async (leftPath, rightPath) => {
+    if (!leftPath || !rightPath) return
+    const norm = (p) => String(p).replace(/\\/g, '/').toLowerCase()
+    if (norm(leftPath) === norm(rightPath)) {
+      toastService.info('Comparaison', 'Choisissez deux fichiers différents.', { duration: 2200 })
+      return
+    }
+    try {
+      const [left, right] = await Promise.all([
+        fileService.readFile(leftPath),
+        fileService.readFile(rightPath),
+      ])
+      const tabPath = `compare:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`
+      const tab = {
+        path: tabPath,
+        type: 'compare',
+        isDirty: false,
+        name: `Comparer : ${basename(leftPath)} ↔ ${basename(rightPath)}`,
+        compare: {
+          leftPath,
+          rightPath,
+          leftLabel: basename(leftPath),
+          rightLabel: basename(rightPath),
+          leftContent: left.content ?? '',
+          rightContent: right.content ?? '',
+        },
+      }
+      setTabs(prev => [...prev, tab])
+      setActiveTab(tabPath)
+    } catch (err) {
+      toastService.error('Comparaison impossible', err.message || String(err))
+    }
+  }, [])
+
+  // ─── Modèles de démarrage (Start Center) ──────────────────────────
+  const handleUseTemplate = useCallback(async (templateId) => {
+    try {
+      const result = await applyTemplate(templateId, projectRoot)
+      if (!result.ok) {
+        toastService.error('Modèle', result.error || 'Impossible de créer le modèle.')
+        return
+      }
+      await refreshTree()
+      if (result.mainFile) await openFile({ path: result.mainFile, isDir: false })
+      const created = result.created || []
+      const skipped = result.skipped || []
+      if (created.length > 0) {
+        toastService.success(
+          'Modèle créé',
+          `${result.templateName} — ${created.join(', ')}${skipped.length ? ` (déjà présents : ${skipped.join(', ')})` : ''}`,
+          { duration: 4500 }
+        )
+      } else {
+        toastService.info('Modèle', `Aucun fichier créé : ${skipped.join(', ')} existe(nt) déjà.`)
+      }
+    } catch (err) {
+      toastService.error('Modèle', err.message || String(err))
+    }
+  }, [projectRoot, openFile])
+
+  // ─── Cloner un dépôt Git depuis le Start Center ───────────────────
+  const handleCloneRepo = useCallback(async (url, parentDir) => {
+    try {
+      const result = await api.git.clone(url, parentDir)
+      if (!result || !result.success) {
+        return { ok: false, error: (result && result.error) || 'Clonage impossible.' }
+      }
+      await handleOpenFolder(result.path)
+      toastService.success('Dépôt cloné', basename(result.path))
+      return { ok: true, path: result.path }
+    } catch (err) {
+      return { ok: false, error: err.message || String(err) }
+    }
+  }, [handleOpenFolder])
+
+  const handleNewTerminalFromStart = useCallback(() => {
+    setIsTerminalOpen(true)
+    setTimeout(() => window.dispatchEvent(new Event('skj:terminal:new')), 40)
+  }, [])
 
   // ─── Glisser-déposer de fichiers depuis Windows ───────────────────
   const handleAppDragEnter = useCallback((e) => {
@@ -1334,8 +1463,11 @@ export default function App() {
   latest.current = {
     activeTab,
     activeLang,
+    cursorPosition,
     projectRoot,
     tabs,
+    openCompareFiles,
+    handleCloneRepo,
     handleSave,
     handleSaveAs,
     handleSaveAll,
@@ -1418,6 +1550,29 @@ export default function App() {
       ['editor.zoomIn', () => settingsService.set('fontSize', Math.min(40, (settingsService.get('fontSize') || 14) + 1)), { title: 'Zoom In', category: 'Éditeur', keybinding: 'ctrl+=' }],
       ['editor.zoomOut', () => settingsService.set('fontSize', Math.max(8, (settingsService.get('fontSize') || 14) - 1)), { title: 'Zoom Out', category: 'Éditeur', keybinding: 'ctrl+-' }],
       ['editor.zoomReset', () => settingsService.set('fontSize', 14), { title: 'Reset Zoom', category: 'Éditeur', keybinding: 'ctrl+0' }],
+      ['editor.togglePreview', () => window.dispatchEvent(new Event('skj:toggle-preview')), { title: 'Aperçu côte à côte (Markdown / HTML)', category: 'Éditeur', keybinding: 'ctrl+k v', when: 'hasActiveTab' }],
+      ['editor.toggleOutline', () => window.dispatchEvent(new Event('skj:toggle-outline')), { title: 'Plan du fichier (symboles)', category: 'Éditeur', when: 'hasActiveTab' }],
+      ['file.compare', async () => {
+        const current = latest.current.activeTab
+        const left = current && !current.startsWith('extension:') && !current.startsWith('compare:')
+          ? current
+          : await api.dialog.openFile()
+        if (!left) return
+        const right = await api.dialog.openFile()
+        if (!right) return
+        await latest.current.openCompareFiles(left, right)
+      }, { title: 'Comparer deux fichiers...', category: 'Fichier' }],
+      ['skjcode.sendActiveFile', () => {
+        const p = latest.current.activeTab
+        if (!p || p.startsWith('extension:') || p.startsWith('compare:')) {
+          toastService.info('SKJ Code', "Aucun fichier actif à envoyer.", { duration: 1800 })
+          return
+        }
+        const c = latest.current.cursorPosition
+        window.dispatchEvent(new CustomEvent('skj:send-to-skjcode', {
+          detail: { text: `Contexte : fichier ${p}${c ? `, ligne ${c.lineNumber}, colonne ${c.column}` : ''}. Tiens-en compte pour la suite.` },
+        }))
+      }, { title: 'Envoyer le fichier actif à SKJ Code', category: 'SKJ Code' }],
 
       // ── View ────────────────────────────────────────────────
       ['view.commandPalette', () => setIsCommandPaletteVisible(true), { title: 'Command Palette', category: 'Affichage', keybinding: 'ctrl+shift+p' }],
@@ -1524,7 +1679,7 @@ export default function App() {
   // ─────────────────────────────────────────────────────────────────
   return (
     <div
-      className={`app ${isFileDragOver ? 'file-drag-over' : ''}`}
+      className={`app ${isFileDragOver ? 'file-drag-over' : ''} density-${settings.uiDensity === 'compact' ? 'compact' : 'comfortable'}`}
       onDragEnter={handleAppDragEnter}
       onDragOver={handleAppDragOver}
       onDragLeave={handleAppDragLeave}
@@ -1551,6 +1706,7 @@ export default function App() {
         onOpenSettings={() => setShowSettings(true)}
         onOpenCommandPalette={() => setIsCommandPaletteVisible(true)}
         onRunTask={() => setShowTasks(true)}
+        onShowWhatsNew={() => setShowWhatsNew(true)}
         theme={theme}
         onThemeChange={(nextTheme) => settingsService.set('theme', nextTheme)}
         onCollabCreate={() => setCollabModal({ type: 'create-prompt' })}
@@ -1702,6 +1858,7 @@ export default function App() {
             )}
 
             {activeActivity === 'debug' && (
+              <React.Suspense fallback={<EditorLoading />}>
               <DebugPane
                 projectRoot={projectRoot}
                 status={debugStatus}
@@ -1725,6 +1882,7 @@ export default function App() {
                 onClearOutput={() => setDebugOutput([])}
                 configError={debugConfigError}
               />
+              </React.Suspense>
             )}
           </div>
         )}
@@ -1775,28 +1933,52 @@ export default function App() {
           <div className="editor-groups">
             <div className="editor-group">
               {activeTabData?.type === 'extension' ? (
-                <ExtensionDetailsPane 
-                  extension={activeTabData.extensionData} 
-                  onClose={() => handleCloseTab(activeTabData.path)}
-                />
+                <React.Suspense fallback={<EditorLoading />}>
+                  <ExtensionDetailsPane 
+                    extension={activeTabData.extensionData} 
+                    onClose={() => handleCloseTab(activeTabData.path)}
+                  />
+                </React.Suspense>
+              ) : activeTabData?.type === 'compare' ? (
+                <React.Suspense fallback={<EditorLoading />}>
+                  <CompareView
+                    compare={activeTabData.compare}
+                    theme={theme}
+                    onClose={() => handleCloseTab(activeTabData.path)}
+                  />
+                </React.Suspense>
+              ) : activeTabData ? (
+                <React.Suspense fallback={<EditorLoading />}>
+                  <EditorPane
+                    activeTab={activeTab}
+                    tabs={tabs}
+                    onChange={handleEditorChange}
+                    onCursorChange={setCursorPosition}
+                    onSave={handleSave}
+                    theme={theme}
+                    settings={settings}
+                    projectRoot={projectRoot}
+                    breakpoints={breakpoints}
+                    onToggleBreakpoint={debugToggleBreakpoint}
+                    debugFrame={debugCallFrames[0]}
+                  />
+                </React.Suspense>
               ) : (
-                <EditorPane
-                  activeTab={activeTab}
-                  tabs={tabs}
-                  onChange={handleEditorChange}
-                  onCursorChange={setCursorPosition}
-                  onSave={handleSave}
-                  theme={theme}
-                  settings={settings}
+                <StartCenter
                   projectRoot={projectRoot}
-                  breakpoints={breakpoints}
-                  onToggleBreakpoint={debugToggleBreakpoint}
-                  debugFrame={debugCallFrames[0]}
+                  recentProjects={recentProjects}
+                  onNewFile={() => openDialog('new-file', { path: projectRoot || '', isDir: true })}
+                  onOpenFile={handleOpenFile}
+                  onOpenFolder={handleOpenFolder}
+                  onOpenRecent={(project) => handleOpenFolder(project.path)}
+                  onUseTemplate={handleUseTemplate}
+                  onCloneRepo={handleCloneRepo}
+                  onNewTerminal={handleNewTerminalFromStart}
                 />
               )}
             </div>
 
-            {splitEnabled && activeTabData?.type !== 'extension' && (
+            {splitEnabled && activeTabData?.type !== 'extension' && activeTabData?.type !== 'compare' && (
               <div className="editor-group secondary">
                 <div className="split-header">
                   <select
@@ -1806,7 +1988,7 @@ export default function App() {
                     title="Choose a file for the secondary group"
                   >
                     <option value="">— Select a file —</option>
-                    {tabs.filter(t => t.type !== 'extension').map(t => (
+                    {tabs.filter(t => t.type !== 'extension' && t.type !== 'compare').map(t => (
                       <option key={t.path} value={t.path}>{basename(t.path)}</option>
                     ))}
                   </select>
@@ -1818,20 +2000,22 @@ export default function App() {
                   >×</button>
                 </div>
                 {secondaryTab ? (
-                  <EditorPane
-                    activeTab={secondaryTab}
-                    tabs={tabs}
-                    onChange={handleEditorChange}
-                    onCursorChange={() => {}}
-                    onSave={handleSave}
-                    theme={theme}
-                    settings={settings}
-                    registerGlobal={false}
-                    projectRoot={projectRoot}
-                    breakpoints={breakpoints}
-                    onToggleBreakpoint={debugToggleBreakpoint}
-                    debugFrame={debugCallFrames[0]}
-                  />
+                  <React.Suspense fallback={<EditorLoading />}>
+                    <EditorPane
+                      activeTab={secondaryTab}
+                      tabs={tabs}
+                      onChange={handleEditorChange}
+                      onCursorChange={() => {}}
+                      onSave={handleSave}
+                      theme={theme}
+                      settings={settings}
+                      registerGlobal={false}
+                      projectRoot={projectRoot}
+                      breakpoints={breakpoints}
+                      onToggleBreakpoint={debugToggleBreakpoint}
+                      debugFrame={debugCallFrames[0]}
+                    />
+                  </React.Suspense>
                 ) : (
                   <div className="split-placeholder">Select a file to open in this group</div>
                 )}
@@ -1907,13 +2091,15 @@ export default function App() {
       )}
 
       {/* Quick Open */}
-      <QuickOpen
-        isOpen={isQuickOpenVisible}
-        projectRoot={projectRoot}
-        fileTree={fileTree}
-        onOpen={openFile}
-        onClose={() => setIsQuickOpenVisible(false)}
-      />
+      <React.Suspense fallback={null}>
+        <QuickOpen
+          isOpen={isQuickOpenVisible}
+          projectRoot={projectRoot}
+          fileTree={fileTree}
+          onOpen={openFile}
+          onClose={() => setIsQuickOpenVisible(false)}
+        />
+      </React.Suspense>
 
       {/* Dialog (rename / new file / new folder / delete) */}
       {dialog && (
@@ -1975,27 +2161,45 @@ export default function App() {
         />
       )}
 
+      <WhatsNewModal
+        isOpen={showWhatsNew}
+        onClose={() => {
+          setShowWhatsNew(false)
+          try {
+            localStorage.setItem('skj.whatsNewSeen', APP_VERSION)
+          } catch {
+            // Ignore.
+          }
+        }}
+      />
+
       {/* Settings Modal */}
       {showSettings && (
-        <SettingsModal
-          projectRoot={projectRoot}
-          onClose={() => setShowSettings(false)}
-        />
+        <React.Suspense fallback={null}>
+          <SettingsModal
+            projectRoot={projectRoot}
+            onClose={() => setShowSettings(false)}
+          />
+        </React.Suspense>
       )}
 
       {/* Run Task */}
       {showTasks && (
-        <TasksModal
-          projectRoot={projectRoot}
-          onClose={() => setShowTasks(false)}
-        />
+        <React.Suspense fallback={null}>
+          <TasksModal
+            projectRoot={projectRoot}
+            onClose={() => setShowTasks(false)}
+          />
+        </React.Suspense>
       )}
 
       {/* Command Palette */}
-      <CommandPalette
-        isOpen={isCommandPaletteVisible}
-        onClose={() => setIsCommandPaletteVisible(false)}
-      />
+      <React.Suspense fallback={null}>
+        <CommandPalette
+          isOpen={isCommandPaletteVisible}
+          onClose={() => setIsCommandPaletteVisible(false)}
+        />
+      </React.Suspense>
 
       {collabModal && (
         <CollaborationModal 

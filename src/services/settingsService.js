@@ -15,8 +15,7 @@ export const DEFAULT_SETTINGS = {
   desktopNotifications: true,
   defaultShell: '',
   uiDensity: 'comfortable',
-  uiFontSize: 13,
-  interfaceLanguage: 'fr',
+  uiZoom: 100,
 }
 
 function loadSettings() {

@@ -129,6 +129,14 @@ function registerGitHandlers() {
       return { success: false, error: err.message };
     }
   });
+
+  ipcMain.handle('git:clone', async (_, url, parentDir) => {
+    try {
+      return await gitService.clone(url, parentDir);
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
+  });
 }
 
 module.exports = { registerGitHandlers };

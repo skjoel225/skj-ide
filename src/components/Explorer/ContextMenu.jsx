@@ -4,6 +4,7 @@ import './ContextMenu.css'
 
 const MENU_ITEMS_FILE = [
   { id: 'open', label: 'Open', icon: 'folderOpen' },
+  { id: 'compare', label: "Comparer avec l'onglet actif", icon: 'diff' },
   { id: 'rename', label: 'Rename', icon: 'edit' },
   { id: 'delete', label: 'Delete', icon: 'trash', danger: true },
   { type: 'separator' },

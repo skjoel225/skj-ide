@@ -20,6 +20,7 @@ export default function TitleBar({
   onOpenSettings,
   onOpenCommandPalette,
   onRunTask,
+  onShowWhatsNew,
   theme,
   onThemeChange,
   onCollabCreate,
@@ -180,6 +181,10 @@ export default function TitleBar({
               </div>
               <div className="menu-entry" onClick={() => { api?.updater?.check?.(); setMenuOpen(false); }}>
                 <span>Check for Updates...</span>
+                <span className="menu-shortcut"></span>
+              </div>
+              <div className="menu-entry" onClick={() => { onShowWhatsNew?.(); setMenuOpen(false); }}>
+                <span>Quoi de neuf</span>
                 <span className="menu-shortcut"></span>
               </div>
               <div className="menu-divider"></div>
