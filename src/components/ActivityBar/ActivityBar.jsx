@@ -8,7 +8,7 @@ export default function ActivityBar({ activeActivity, onSelectActivity, onOpenSe
     { id: 'sourcecontrol', icon: '⑂', title: 'Source Control' },
     { id: 'debug', icon: '🐞', title: 'Run and Debug' },
     { id: 'extensions', icon: '🧩', title: 'Extensions' },
-    { id: 'agent', icon: '🤖', title: 'AI Agent' }
+    { id: 'agent', icon: '🤖', title: 'SKJ Code' }
   ];
 
   return (

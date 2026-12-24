@@ -58,40 +58,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     onExit: (cb) => ipcRenderer.on('terminal:exit', (_, id, code) => cb(id, code)),
   },
 
-  // ─── AI ────────────────────────────────────────────────────────
-  ai: {
-    sendMessage: (messages) => ipcRenderer.invoke('ai:sendMessage', messages),
-    testConnection: () => ipcRenderer.invoke('ai:testConnection'),
-    runAgent: (messages, workspace, sessionId) => ipcRenderer.invoke('ai:runAgent', messages, workspace, sessionId),
-    
-    startTask: (taskDescription, workspacePath) => ipcRenderer.invoke('ai:startTask', taskDescription, workspacePath),
-    stopTask: () => ipcRenderer.invoke('ai:stopTask'),
-    onOrchestratorEvent: (callback) => ipcRenderer.on('orchestrator:event', (event, data) => callback(data)),
-    rollback: (checkpointId, workspace) => ipcRenderer.invoke('ai:rollback', checkpointId, workspace),
-
-    // Events
-    onOrchestratorStatus: (cb) => ipcRenderer.on('ai:orchestrator-status', (_, data) => cb(data)),
-    onAgentStatus: (cb) => ipcRenderer.on('agent:status', (_, data) => cb(data)),
-    onAgentMessageChunk: (cb) => ipcRenderer.on('agent:message-chunk', (_, data) => cb(data)),
-    onRequestPermission: (cb) => ipcRenderer.on('ai:request-permission', (_, data) => cb(data)),
-    sendPermissionResponse: (id, allowed) => ipcRenderer.send('agent:permission-response', { id, allowed }),
-    onFileChanged: (cb) => ipcRenderer.on('agent:file-changed', (_, data) => cb(data)),
-    
-    // Cleanup listeners
-    removeAllListeners: () => {
-      ipcRenderer.removeAllListeners('ai:orchestrator-status');
-      ipcRenderer.removeAllListeners('agent:status');
-      ipcRenderer.removeAllListeners('ai:request-permission');
-      ipcRenderer.removeAllListeners('agent:file-changed');
-    }
-  },
-
   // ─── Migration ──────────────────────────────────────────────────
   migration: {
     detect: () => ipcRenderer.invoke('migration:detect'),
     analyze: (installationId) => ipcRenderer.invoke('migration:analyze', installationId),
     execute: (analysis, workspace) => ipcRenderer.invoke('migration:execute', analysis, workspace),
-    history: () => ipcRenderer.invoke('migration:history')
+    history: () => ipcRenderer.invoke('migration:history'),
+    rollback: (checkpointId, workspace) => ipcRenderer.invoke('migration:rollback', checkpointId, workspace)
   },
 
   // ─── Updates ──────────────────────────────────────────────────────

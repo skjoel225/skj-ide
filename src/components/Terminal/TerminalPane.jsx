@@ -30,7 +30,7 @@ const TERMINAL_THEME = {
   brightWhite: '#ffffff',
 }
 
-export default function TerminalPane({ id, cwd, profileId, isActive }) {
+export default function TerminalPane({ id, cwd, profileId, isActive, fontSize = 13 }) {
   const containerRef = useRef(null)
   const termRef = useRef(null)
   const fitAddonRef = useRef(null)
@@ -49,7 +49,7 @@ export default function TerminalPane({ id, cwd, profileId, isActive }) {
     const term = new Terminal({
       theme: TERMINAL_THEME,
       fontFamily: "'JetBrains Mono', 'Cascadia Code', 'Fira Code', monospace",
-      fontSize: 13,
+      fontSize,
       fontWeight: '400',
       lineHeight: 1.4,
       cursorBlink: true,
@@ -162,6 +162,24 @@ export default function TerminalPane({ id, cwd, profileId, isActive }) {
     }
     window.addEventListener('resize', handleResize)
     return () => window.removeEventListener('resize', handleResize)
+  }, [id])
+
+  // ─── Re-fit when the container is resized (sidebar drag, split, ...) ──
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => {
+      if (!termRef.current || !fitAddonRef.current) return
+      if (container.clientWidth === 0 || container.clientHeight === 0) return
+      try {
+        fitAddonRef.current.fit()
+        terminalService.resize(id, termRef.current.cols, termRef.current.rows)
+      } catch {
+        // Ignore fit errors while the pane is hidden / zero-sized.
+      }
+    })
+    observer.observe(container)
+    return () => observer.disconnect()
   }, [id])
 
   // ─── Let global shortcuts through even when xterm has focus ────────

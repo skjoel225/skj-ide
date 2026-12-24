@@ -16,29 +16,6 @@ class CollaborationService {
     // WebRTC Peer Connections mapping: guestId -> RTCPeerConnection
     this.peerConnections = new Map();
     this.localStream = null;
-
-    // Attach local AI electron listeners once
-    this.attachLocalAIListeners();
-  }
-
-  attachLocalAIListeners() {
-    if (window.electronAPI && window.electronAPI.ai) {
-      window.electronAPI.ai.onAgentMessageChunk((chunk) => {
-        if (this.isHost && this.roomId && this.socket) {
-           this.socket.emit('host-ai-chunk', chunk);
-        }
-      });
-      window.electronAPI.ai.onAgentStatus((status) => {
-        if (this.isHost && this.roomId && this.socket) {
-           this.socket.emit('host-ai-status', { type: 'agent', ...status });
-        }
-      });
-      window.electronAPI.ai.onOrchestratorStatus((status) => {
-        if (this.isHost && this.roomId && this.socket) {
-           this.socket.emit('host-ai-status', { type: 'orchestrator', status });
-        }
-      });
-    }
   }
 
   connect() {
@@ -184,30 +161,6 @@ class CollaborationService {
 
     this.socket.on('cursor-update', (data) => {
       this.emitChange('cursor-update', data);
-    });
-
-    // --- AI Relays ---
-    this.socket.on('host-receive-ai-request', async (data) => {
-      if (!this.isHost) return;
-      try {
-        // Run AI locally for the room
-        const response = await window.electronAPI.ai.runAgent(data.messages, window.collaborationRoot, data.sessionId);
-        this.socket.emit('host-ai-response', { sessionId: data.sessionId, response });
-      } catch (e) {
-        console.error("AI execution failed on Host", e);
-      }
-    });
-
-    this.socket.on('guest-receive-ai-chunk', (data) => {
-      this.emitChange('ai-chunk', data);
-    });
-
-    this.socket.on('guest-receive-ai-status', (data) => {
-      this.emitChange('ai-status', data);
-    });
-
-    this.socket.on('guest-receive-ai-response', (data) => {
-      this.emitChange('ai-response', data);
     });
 
     // --- WebRTC Relays ---

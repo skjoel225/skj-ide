@@ -2,6 +2,51 @@ const { ipcMain } = require('electron')
 const pty = require('node-pty')
 const os = require('os')
 const fs = require('fs')
+const path = require('path')
+
+// Location of the SKJ Code project during development. Can be overridden with
+// SKJCODE_ROOT (source checkout) or SKJCODE_BIN (compiled executable).
+const SKJCODE_DEFAULT_ROOT = 'E:\\projet app\\SKJcode'
+
+// Resolve how to launch SKJ Code:
+//   1. SKJCODE_BIN env var (explicit executable)
+//   2. binary bundled with the packaged app (resources/skjcode/skjcode.exe)
+//   3. dev fallback: run from source with Bun
+function resolveSkjCodeCommand() {
+  const envBin = process.env.SKJCODE_BIN
+  if (envBin && fs.existsSync(envBin)) {
+    return { shell: envBin, args: [] }
+  }
+
+  const exeName = process.platform === 'win32' ? 'skjcode.exe' : 'skjcode'
+  const resources = process.resourcesPath || ''
+  const bundled = [
+    resources && path.join(resources, 'skjcode', exeName),
+    path.join(__dirname, '..', '..', 'resources', 'skjcode', exeName),
+  ].filter(Boolean)
+  for (const candidate of bundled) {
+    if (fs.existsSync(candidate)) return { shell: candidate, args: [] }
+  }
+
+  const root = process.env.SKJCODE_ROOT || SKJCODE_DEFAULT_ROOT
+  const cliDir = path.join(root, 'packages', 'cli')
+  const entry = path.join(cliDir, 'src', 'index.ts')
+  if (fs.existsSync(entry)) {
+    const bunName = process.platform === 'win32' ? 'bun.exe' : 'bun'
+    const bun =
+      process.env.SKJCODE_BUN ||
+      which(bunName) ||
+      path.join(os.homedir(), '.bun', 'bin', bunName)
+    if (fs.existsSync(bun)) {
+      return {
+        shell: bun,
+        args: ['run', '--cwd', cliDir, 'src/index.ts'],
+        cwd: root,
+      }
+    }
+  }
+  return null
+}
 
 // Active terminal sessions: id → { pty, win }
 const sessions = new Map()
@@ -75,7 +120,17 @@ function listProfiles() {
             check: () => true,
           },
         ]
-  return platformProfiles
+  const profiles = [
+    {
+      id: 'skjcode',
+      label: 'SKJ Code',
+      shell: 'skjcode',
+      args: [],
+      check: () => !!resolveSkjCodeCommand(),
+    },
+    ...platformProfiles,
+  ]
+  return profiles
     .filter((p) => {
       try {
         return p.check()
@@ -87,6 +142,15 @@ function listProfiles() {
 }
 
 function resolveShell(profileId) {
+  if (profileId === 'skjcode') {
+    const command = resolveSkjCodeCommand()
+    if (!command) {
+      throw new Error(
+        'SKJ Code est introuvable. Installez le binaire SKJ Code ou définissez SKJCODE_ROOT / SKJCODE_BIN.'
+      )
+    }
+    return command
+  }
   if (process.platform !== 'win32') {
     return { shell: process.env.SHELL || '/bin/bash', args: [] }
   }
@@ -120,14 +184,23 @@ function registerTerminalHandlers(win) {
         sessions.delete(id)
       }
 
-      const { shell, args } = resolveShell(profileId)
+      const resolved = resolveShell(profileId)
+      const { shell, args } = resolved
       const workDir = cwd && require('fs').existsSync(cwd) ? cwd : os.homedir()
+      // SKJ Code takes the project directory as its positional argument.
+      // --standalone gives the panel its own private server (no shared
+      // background service to race with other windows).
+      const spawnArgs =
+        profileId === 'skjcode'
+          ? [...args, '--standalone', workDir]
+          : args
+      const spawnCwd = resolved.cwd || workDir
 
-      const ptyProcess = pty.spawn(shell, args, {
+      const ptyProcess = pty.spawn(shell, spawnArgs, {
         name: 'xterm-color',
         cols: 120,
         rows: 30,
-        cwd: workDir,
+        cwd: spawnCwd,
         env: {
           ...process.env,
           TERM: 'xterm-256color',

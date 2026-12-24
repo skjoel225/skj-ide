@@ -5,7 +5,6 @@ const cors = require('cors');
 require('dotenv').config();
 
 const authMiddleware = require('./middleware/auth');
-const aiRoutes = require('./routes/ai');
 
 const app = express();
 
@@ -15,9 +14,6 @@ app.use(express.json({ limit: '10mb' }));
 app.get('/health', (req, res) => {
   res.json({ status: 'ok' });
 });
-
-// Protect AI routes with our token verification
-app.use('/api/ai', authMiddleware, aiRoutes);
 
 const PORT = process.env.PORT || 3000;
 const server = http.createServer(app);

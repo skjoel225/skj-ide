@@ -28,7 +28,7 @@ export default function MigrationSettings({ projectRoot }) {
   const handleRollback = async (checkpointId) => {
     if (!checkpointId) return;
     try {
-      await window.electronAPI.ai.rollback(checkpointId, projectRoot);
+      await window.electronAPI.migration.rollback(checkpointId, projectRoot);
       alert('Rollback réussi.');
     } catch (err) {
       alert('Erreur lors du rollback : ' + err.message);

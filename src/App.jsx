@@ -12,7 +12,7 @@ import SourceControlPane from './components/Sidebar/SourceControlPane'
 import ExtensionsPane from './components/Sidebar/ExtensionsPane'
 import StatusBar from './components/StatusBar/StatusBar'
 import QuickOpen from './components/QuickOpen/QuickOpen'
-import AgentTabsView from './components/AIOperation/AgentTabsView'
+import SkjCodePanel from './components/SkjCode/SkjCodePanel'
 import MigrationModal from './components/Migration/MigrationModal'
 import CollaborationModal from './components/Collaboration/CollaborationModal'
 import PermissionsModal from './components/Collaboration/PermissionsModal'
@@ -86,7 +86,7 @@ export default function App() {
   const autoSave = settings.autoSave
   const theme = settings.theme
   const [isOnline, setIsOnline] = useState(navigator.onLine)
-  const [chatWidth, setChatWidth] = useState(400)
+  const [chatWidth, setChatWidth] = useState(540)
   const [isDraggingChat, setIsDraggingChat] = useState(false)
   const [isChatOpen, setIsChatOpen] = useState(true)
   
@@ -929,7 +929,7 @@ export default function App() {
 
     const onMove = (ev) => {
       const delta = startX - ev.clientX
-      setChatWidth(Math.max(200, Math.min(600, startWidth + delta)))
+      setChatWidth(Math.max(240, Math.min(1000, startWidth + delta)))
     }
     const onUp = () => {
       setIsDraggingChat(false)
@@ -1073,7 +1073,7 @@ export default function App() {
         setIsTerminalOpen(true)
         setTimeout(() => window.dispatchEvent(new Event('skj:show-problems')), 0)
       }, { title: 'Show Problems', category: 'Affichage', keybinding: 'ctrl+shift+m' }],
-      ['view.toggleChat', () => setIsChatOpen(open => !open), { title: 'Toggle AI Panel', category: 'Affichage', keybinding: 'ctrl+alt+b' }],
+      ['view.toggleChat', () => setIsChatOpen(open => !open), { title: 'Toggle SKJ Code Panel', category: 'Affichage', keybinding: 'ctrl+alt+b' }],
       ['view.zenMode', () => setIsZenMode(v => !v), { title: 'Toggle Zen Mode', category: 'Affichage', keybinding: 'ctrl+k z' }],
       ['view.splitEditor', () => {
         setSplitEnabled(v => {
@@ -1459,26 +1459,24 @@ export default function App() {
           />
         </div>
 
-        {/* Chat Panel */}
+        {/* SKJ Code panel (kept mounted while hidden so the agent session stays alive) */}
         {isChatOpen && !isZenMode && (
-          <>
-            <div
-              className={`chat-resize ${isDraggingChat ? 'dragging' : ''}`}
-              onMouseDown={handleChatResizeStart}
-              aria-label="Resize chat"
-              role="separator"
-            />
-            <div className="chat-area" style={{ width: chatWidth }}>
-              <AgentTabsView 
-                projectName={projectName}
-                projectRoot={projectRoot}
-                fileTree={fileTree}
-                activeTab={activeTab}
-                tabs={tabs}
-              />
-            </div>
-          </>
+          <div
+            className={`chat-resize ${isDraggingChat ? 'dragging' : ''}`}
+            onMouseDown={handleChatResizeStart}
+            aria-label="Resize SKJ Code panel"
+            role="separator"
+          />
         )}
+        <div
+          className="chat-area"
+          style={{
+            width: chatWidth,
+            display: isChatOpen && !isZenMode ? 'flex' : 'none',
+          }}
+        >
+          <SkjCodePanel projectRoot={projectRoot} />
+        </div>
       </div>
 
       {/* Status Bar */}
