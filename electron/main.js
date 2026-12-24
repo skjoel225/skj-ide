@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, session, dialog, shell, clipboard } = require('electron')
+const { app, BrowserWindow, ipcMain, session, dialog, shell, clipboard, Notification } = require('electron')
 const path = require('path')
 
 // Import IPC handlers
@@ -24,7 +24,7 @@ function createWindow() {
     minHeight: 600,
     frame: false,           // Custom title bar
     titleBarStyle: 'hidden',
-    backgroundColor: '#1a1a2e',
+    backgroundColor: '#0f1215',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -82,6 +82,43 @@ app.whenReady().then(() => {
       const parsed = new URL(String(url))
       if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false
       await shell.openExternal(parsed.toString())
+      return true
+    } catch {
+      return false
+    }
+  })
+
+  ipcMain.handle('shell:showItemInFolder', async (_, targetPath) => {
+    try {
+      if (!targetPath) return false
+      shell.showItemInFolder(String(targetPath))
+      return true
+    } catch {
+      return false
+    }
+  })
+
+  // --- Notifications système (Windows / macOS / Linux) ---
+  ipcMain.handle('notifications:show', async (_, payload) => {
+    try {
+      if (!Notification.isSupported()) return false
+      const title = String((payload && payload.title) || 'SKJ IDE').slice(0, 120)
+      const body = String((payload && payload.body) || '').slice(0, 500)
+      const notification = new Notification({
+        title,
+        body,
+        silent: !!(payload && payload.silent),
+      })
+      notification.on('click', () => {
+        const wins = BrowserWindow.getAllWindows()
+        const target = wins[0]
+        if (target) {
+          if (target.isMinimized()) target.restore()
+          target.show()
+          target.focus()
+        }
+      })
+      notification.show()
       return true
     } catch {
       return false

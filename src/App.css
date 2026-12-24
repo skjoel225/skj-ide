@@ -398,3 +398,32 @@
 .debug-toolbar button:disabled {
   opacity: 0.35;
 }
+
+/* ─── Redimensionnement horizontal (sidebar / panneau SKJ Code) ── */
+body.is-resizing-horizontal,
+body.is-resizing-horizontal * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
+/* ─── Dépôt de fichiers depuis Windows ──────────────────────────── */
+.file-drop-overlay {
+  position: fixed;
+  inset: 8px;
+  z-index: 15000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px dashed var(--brand-primary);
+  border-radius: var(--radius-lg);
+  background: rgba(11, 13, 17, 0.86);
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 500;
+  pointer-events: none;
+}
+.file-drop-overlay .ui-icon {
+  color: var(--brand-primary);
+}

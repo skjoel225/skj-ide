@@ -176,6 +176,19 @@ const ICONS = {
       <path d="M4.3 6l2.4 2-2.4 2M8.4 10.2h3.2" />
     </>
   ),
+  split: (
+    <>
+      <rect x="2" y="2.5" width="12" height="11" rx="1.5" />
+      <path d="M8 2.5v11" />
+    </>
+  ),
+  history: (
+    <>
+      <path d="M2.5 8a5.5 5.5 0 1 0 1.7-4" />
+      <path d="M2.5 2.5V5h2.6" />
+      <path d="M8 5v3.2l2.3 1.4" />
+    </>
+  ),
   warning: (
     <>
       <path d="M8 2.2l6.3 11.1H1.7z" />

@@ -30,8 +30,20 @@ export default function SettingsModal({ onClose, projectRoot }) {
   const [recording, setRecording] = useState(null)
   const [keybindingsVersion, setKeybindingsVersion] = useState(0)
   const [recordError, setRecordError] = useState('')
+  const [shellProfiles, setShellProfiles] = useState([])
 
   useEffect(() => settingsService.onChange(setSettings), [])
+
+  useEffect(() => {
+    let cancelled = false
+    window.electronAPI?.terminal?.profiles?.()
+      .then((list) => {
+        if (cancelled) return
+        setShellProfiles((list || []).filter((p) => p.id !== 'skjcode'))
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [])
 
   useEffect(() => {
     const handleEscape = (e) => {
@@ -143,6 +155,26 @@ export default function SettingsModal({ onClose, projectRoot }) {
                     type="checkbox"
                     checked={!!settings.confirmDelete}
                     onChange={e => update('confirmDelete', e.target.checked)}
+                  />
+                </SettingRow>
+
+                <h3 className="settings-section-title">Terminal &amp; notifications</h3>
+                <SettingRow label="Shell par défaut" description="Shell utilisé à l'ouverture d'un nouveau terminal.">
+                  <select
+                    value={settings.defaultShell || ''}
+                    onChange={e => update('defaultShell', e.target.value)}
+                  >
+                    <option value="">Automatique (PowerShell)</option>
+                    {shellProfiles.map(p => (
+                      <option key={p.id} value={p.id}>{p.label}</option>
+                    ))}
+                  </select>
+                </SettingRow>
+                <SettingRow label="Notifications Windows" description="Notification système à la fin d'une tâche ou lorsqu'une erreur est expliquée en arrière-plan.">
+                  <input
+                    type="checkbox"
+                    checked={settings.desktopNotifications !== false}
+                    onChange={e => update('desktopNotifications', e.target.checked)}
                   />
                 </SettingRow>
 

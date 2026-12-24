@@ -60,6 +60,13 @@
 .tree-node.is-dir { font-weight: 400; }
 .tree-node.is-file { font-weight: 400; }
 
+.tree-node.dragging { opacity: 0.5; }
+.tree-node.drag-over {
+  background: var(--accent-soft);
+  color: var(--text-primary);
+  box-shadow: inset 0 0 0 1px var(--accent-border);
+}
+
 /* Flèche de pliage */
 .tree-arrow {
   width: 14px;

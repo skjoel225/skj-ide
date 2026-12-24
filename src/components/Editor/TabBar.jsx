@@ -1,4 +1,4 @@
-import React, { useRef, useMemo } from 'react'
+import React, { useRef, useMemo, useState } from 'react'
 import { basename } from '../../utils/pathUtils'
 import { detectLanguage } from '../../utils/languageDetector'
 import { actionRegistry } from '../../services/actionRegistry'
@@ -11,8 +11,10 @@ const ACTION_ICONS = {
   'html.preview': 'openExternal',
 }
 
-export default function TabBar({ tabs, activeTab, onSelect, onClose }) {
+export default function TabBar({ tabs, activeTab, onSelect, onClose, onReorder }) {
   const scrollRef = useRef(null)
+  const [dragPath, setDragPath] = useState(null)
+  const [dropTarget, setDropTarget] = useState(null) // { path, side: 'before' | 'after' }
 
   const handleWheel = (e) => {
     if (scrollRef.current) {
@@ -33,6 +35,49 @@ export default function TabBar({ tabs, activeTab, onSelect, onClose }) {
 
   const actionContext = { filePath: activeTab }
 
+  const handleDragStart = (e, path) => {
+    setDragPath(path)
+    try {
+      e.dataTransfer.setData('text/plain', path)
+      e.dataTransfer.effectAllowed = 'move'
+    } catch {
+      // Ignore.
+    }
+  }
+
+  const handleDragOver = (e, path) => {
+    if (!dragPath || dragPath === path) return
+    e.preventDefault()
+    try {
+      e.dataTransfer.dropEffect = 'move'
+    } catch {
+      // Ignore.
+    }
+    const rect = e.currentTarget.getBoundingClientRect()
+    const side = e.clientX < rect.left + rect.width / 2 ? 'before' : 'after'
+    setDropTarget((prev) => {
+      if (prev && prev.path === path && prev.side === side) return prev
+      return { path, side }
+    })
+  }
+
+  const handleDrop = (e, path) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const source = dragPath
+    const target = dropTarget
+    setDragPath(null)
+    setDropTarget(null)
+    if (!source || !path || source === path) return
+    const side = target && target.path === path ? target.side : 'before'
+    onReorder?.(source, path, side)
+  }
+
+  const handleDragEnd = () => {
+    setDragPath(null)
+    setDropTarget(null)
+  }
+
   return (
     <div className="tabbar" role="tablist" aria-label="Open files">
       <div className="tabbar-scroll" ref={scrollRef} onWheel={handleWheel}>
@@ -40,14 +85,23 @@ export default function TabBar({ tabs, activeTab, onSelect, onClose }) {
           const name = tab.name || basename(tab.path)
           const isActive = tab.path === activeTab
           const isExtension = tab.type === 'extension' || String(tab.path).startsWith('extension:')
+          const isDropBefore = dropTarget && dropTarget.path === tab.path && dropTarget.side === 'before'
+          const isDropAfter = dropTarget && dropTarget.path === tab.path && dropTarget.side === 'after'
           return (
             <div
               key={tab.path}
-              className={`tab ${isActive ? 'active' : ''} ${tab.isDirty ? 'dirty' : ''}`}
+              className={`tab ${isActive ? 'active' : ''} ${tab.isDirty ? 'dirty' : ''} ${
+                dragPath === tab.path ? 'dragging' : ''
+              } ${isDropBefore ? 'drop-before' : ''} ${isDropAfter ? 'drop-after' : ''}`}
               role="tab"
               aria-selected={isActive}
               onClick={() => onSelect(tab.path)}
               title={tab.path}
+              draggable
+              onDragStart={(e) => handleDragStart(e, tab.path)}
+              onDragOver={(e) => handleDragOver(e, tab.path)}
+              onDrop={(e) => handleDrop(e, tab.path)}
+              onDragEnd={handleDragEnd}
             >
               {isExtension ? (
                 <span className="tab-ext-icon"><Icon name="extensions" size={14} strokeWidth={1.4} /></span>

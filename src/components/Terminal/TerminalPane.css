@@ -1,6 +1,9 @@
 .terminal-pane {
+  position: relative;
   display: none;
   flex: 1;
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
   background: var(--terminal-bg);
   padding: 4px;
@@ -13,6 +16,8 @@
 
 .terminal-container {
   flex: 1;
+  min-width: 0;
+  min-height: 0;
 }
 
 /* Fix xterm.js sizing */
@@ -22,4 +27,54 @@
 }
 .terminal-container .xterm-viewport {
   overflow-y: scroll !important;
+}
+
+/* Recherche dans le terminal (Ctrl+F) */
+.terminal-search {
+  position: absolute;
+  top: 8px;
+  right: 14px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--surface-border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+}
+
+.terminal-search-input {
+  width: 190px;
+  height: 22px;
+  padding: 0 6px;
+  background: var(--bg-deepest);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+.terminal-search-input:focus {
+  border-color: var(--brand-primary);
+  box-shadow: none;
+  outline: none;
+}
+.terminal-search-input::placeholder {
+  color: var(--text-muted);
+}
+
+.terminal-search button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+}
+.terminal-search button:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }

@@ -22,17 +22,49 @@ import SettingsModal from './components/Settings/SettingsModal'
 import TasksModal from './components/Tasks/TasksModal'
 import DebugPane from './components/Debug/DebugPane'
 import Icon from './components/common/Icon'
+import ToastContainer from './components/common/ToastContainer'
 import { fileService } from './services/fileService'
 import { projectService } from './services/projectService'
 import { collaborationService } from './services/collaborationService'
 import { commandService } from './services/commandService'
 import { settingsService } from './services/settingsService'
 import { editorService } from './services/editorService'
+import { terminalService } from './services/terminalService'
+import { toastService } from './services/toastService'
+import { notifyDesktop } from './services/notificationService'
 import { detectLanguage } from './utils/languageDetector'
 import { basename, dirname, joinPath, validateFilename } from './utils/pathUtils'
 import './App.css'
 
 const api = window.electronAPI
+
+function readStoredBool(key, fallback) {
+  try {
+    const value = localStorage.getItem(key)
+    return value === null ? fallback : value === '1'
+  } catch {
+    return fallback
+  }
+}
+
+function readStoredNumber(key, fallback, min, max) {
+  try {
+    const value = Number(localStorage.getItem(key))
+    return Number.isFinite(value) && value >= min && value <= max ? value : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function writeStored(key, value) {
+  try {
+    localStorage.setItem(key, String(value))
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+const ACTIVITY_IDS = ['explorer', 'search', 'sourcecontrol', 'debug', 'extensions']
 
 export default function App() {
   // ─── Project State ──────────────────────────────────────────────
@@ -52,18 +84,26 @@ export default function App() {
   // ─── UI State ───────────────────────────────────────────────────
   const [selectedPath, setSelectedPath] = useState(null)
   const [contextMenu, setContextMenu] = useState(null) // { x, y, node }
-  const [isTerminalOpen, setIsTerminalOpen] = useState(true)
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true)
+  const [isTerminalOpen, setIsTerminalOpen] = useState(() => readStoredBool('skj.isTerminalOpen', true))
+  const [isSidebarOpen, setIsSidebarOpen] = useState(() => readStoredBool('skj.isSidebarOpen', true))
   const [isQuickOpenVisible, setIsQuickOpenVisible] = useState(false)
-  const [sidebarWidth, setSidebarWidth] = useState(260)
+  const [sidebarWidth, setSidebarWidth] = useState(() => readStoredNumber('skj.sidebarWidth', 260, 160, 600))
   const [isDraggingSidebar, setIsDraggingSidebar] = useState(false)
-  const [terminalHeight, setTerminalHeight] = useState(() => {
-    const saved = Number(localStorage.getItem('skj.terminalHeight'))
-    return Number.isFinite(saved) && saved >= 110 && saved <= 1200 ? saved : 240
-  })
+  const [terminalHeight, setTerminalHeight] = useState(() =>
+    readStoredNumber('skj.terminalHeight', 240, 110, 1200)
+  )
   const [isDraggingTerminal, setIsDraggingTerminal] = useState(false)
-  const [activeActivity, setActiveActivity] = useState('explorer')
+  const [activeActivity, setActiveActivity] = useState(() => {
+    try {
+      const saved = localStorage.getItem('skj.activeActivity')
+      return ACTIVITY_IDS.includes(saved) ? saved : 'explorer'
+    } catch {
+      return 'explorer'
+    }
+  })
   const [showRightSidebar, setShowRightSidebar] = useState(true)
+  const [isFileDragOver, setIsFileDragOver] = useState(false)
+  const fileDragDepthRef = useRef(0)
   const [showMigrationModal, setShowMigrationModal] = useState(true)
   const [showSettings, setShowSettings] = useState(false)
   const [isCommandPaletteVisible, setIsCommandPaletteVisible] = useState(false)
@@ -92,9 +132,15 @@ export default function App() {
   const autoSave = settings.autoSave
   const theme = settings.theme
   const [isOnline, setIsOnline] = useState(navigator.onLine)
-  const [chatWidth, setChatWidth] = useState(540)
+  const [chatWidth, setChatWidth] = useState(() => readStoredNumber('skj.chatWidth', 540, 240, 1000))
   const [isDraggingChat, setIsDraggingChat] = useState(false)
-  const [isChatOpen, setIsChatOpen] = useState(true)
+  const [isChatOpen, setIsChatOpen] = useState(() => readStoredBool('skj.isChatOpen', true))
+
+  // ─── Persistance de la disposition de l'interface ────────────────
+  useEffect(() => { writeStored('skj.isTerminalOpen', isTerminalOpen ? '1' : '0') }, [isTerminalOpen])
+  useEffect(() => { writeStored('skj.isSidebarOpen', isSidebarOpen ? '1' : '0') }, [isSidebarOpen])
+  useEffect(() => { writeStored('skj.isChatOpen', isChatOpen ? '1' : '0') }, [isChatOpen])
+  useEffect(() => { writeStored('skj.activeActivity', activeActivity) }, [activeActivity])
   
   // ─── Collaboration State ─────────────────────────────────────────
   const [collabModal, setCollabModal] = useState(null) // { type: 'create-prompt' | 'join', code?: string }
@@ -534,6 +580,8 @@ export default function App() {
       )
       if (!confirmed) return
     }
+    closedTabsRef.current.push(...tabs.map(t => ({ ...t })))
+    if (closedTabsRef.current.length > 25) closedTabsRef.current = closedTabsRef.current.slice(-25)
     setTabs([])
     setActiveTab(null)
   }, [tabs])
@@ -616,8 +664,12 @@ export default function App() {
           ? { ...t, content, isDirty: false, originalContent: content }
           : t
       ))
+      // Toast discret uniquement pour une sauvegarde manuelle (Ctrl+S / menu).
+      if (!path) {
+        toastService.success('Fichier enregistré', basename(filePath), { duration: 1600 })
+      }
     } catch (err) {
-      showError(`Cannot save file:\n\n${err.message}`)
+      showError(`Impossible d'enregistrer le fichier : ${err.message}`)
     }
   }, [activeTab, tabs, formatTabContent])
 
@@ -678,13 +730,14 @@ export default function App() {
           : t
       ))
       setActiveTab(newPath)
+      toastService.success('Fichier enregistré', basename(newPath), { duration: 1800 })
       // Refresh file tree
       if (projectRoot) {
         const tree = await fileService.readDir(projectRoot)
         setFileTree(tree)
       }
     } catch (err) {
-      showError(`Cannot save file: ${err.message}`)
+      showError(`Impossible d'enregistrer le fichier : ${err.message}`)
     }
   }, [activeTab, tabs, projectRoot])
 
@@ -730,13 +783,21 @@ export default function App() {
   // ─────────────────────────────────────────────────────────────────
   // Editor: Close Tab
   // ─────────────────────────────────────────────────────────────────
+  const closedTabsRef = useRef([])
+  const navRef = useRef({ entries: [], index: -1 })
+  const suppressNavRef = useRef(false)
+
   const handleCloseTab = useCallback((path) => {
     const tab = tabs.find(t => t.path === path)
     if (tab?.isDirty) {
       const confirmed = window.confirm(
-        `"${basename(path)}" has unsaved changes. Close without saving?`
+        `"${basename(path)}" a des modifications non sauvegardées. Fermer quand même ?`
       )
       if (!confirmed) return
+    }
+    if (tab) {
+      closedTabsRef.current.push({ ...tab })
+      if (closedTabsRef.current.length > 25) closedTabsRef.current.shift()
     }
     setTabs(prev => {
       const remaining = prev.filter(t => t.path !== path)
@@ -748,6 +809,94 @@ export default function App() {
       return remaining
     })
   }, [tabs, activeTab])
+
+  // ─── Historique de navigation (Alt+← / Alt+→) ─────────────────────
+  useEffect(() => {
+    if (!activeTab || activeTab.startsWith('extension:')) {
+      if (suppressNavRef.current) suppressNavRef.current = false
+      return
+    }
+    if (suppressNavRef.current) {
+      suppressNavRef.current = false
+      return
+    }
+    const nav = navRef.current
+    if (nav.entries[nav.index] === activeTab) return
+    const next = nav.entries.slice(0, nav.index + 1)
+    next.push(activeTab)
+    nav.entries = next.slice(-60)
+    nav.index = nav.entries.length - 1
+  }, [activeTab])
+
+  const navigateHistory = useCallback((delta) => {
+    const nav = navRef.current
+    const targetIndex = nav.index + delta
+    if (targetIndex < 0 || targetIndex >= nav.entries.length) {
+      toastService.info('Navigation', delta < 0 ? 'Aucun fichier précédent.' : 'Aucun fichier suivant.', { duration: 1400 })
+      return
+    }
+    const target = nav.entries[targetIndex]
+    nav.index = targetIndex
+    suppressNavRef.current = true
+    if (tabs.some(t => t.path === target)) {
+      setActiveTab(target)
+    } else {
+      openFile({ path: target, isDir: false })
+      // Si le fichier n'existe plus, ne pas avaler la navigation suivante.
+      setTimeout(() => { suppressNavRef.current = false }, 1200)
+    }
+  }, [tabs, openFile])
+
+  const reopenClosedTab = useCallback(async () => {
+    const tab = closedTabsRef.current.pop()
+    if (!tab) {
+      toastService.info('Onglets', 'Aucun onglet fermé à rouvrir.', { duration: 1600 })
+      return
+    }
+    if (tabs.some(t => t.path === tab.path)) {
+      setActiveTab(tab.path)
+      return
+    }
+    if (tab.type === 'extension') {
+      setTabs(prev => [...prev, tab])
+      setActiveTab(tab.path)
+      return
+    }
+    try {
+      const exists = await fileService.exists(tab.path)
+      if (!exists) {
+        toastService.error('Onglet introuvable', `${basename(tab.path)} n'existe plus sur le disque.`)
+        return
+      }
+    } catch {
+      // On tente quand même de restaurer le tampon.
+    }
+    setTabs(prev => [...prev, tab])
+    setActiveTab(tab.path)
+  }, [tabs])
+
+  const activateRelativeTab = useCallback((delta) => {
+    const list = latest.current.tabs || []
+    if (list.length < 2) return
+    const idx = list.findIndex(t => t.path === latest.current.activeTab)
+    const nextIdx = ((idx < 0 ? 0 : idx + delta) % list.length + list.length) % list.length
+    setActiveTab(list[nextIdx].path)
+  }, [])
+
+  const handleReorderTabs = useCallback((sourcePath, targetPath, position) => {
+    if (!sourcePath || !targetPath || sourcePath === targetPath) return
+    setTabs(prev => {
+      const sourceIdx = prev.findIndex(t => t.path === sourcePath)
+      if (sourceIdx === -1) return prev
+      const moving = prev[sourceIdx]
+      const without = prev.filter(t => t.path !== sourcePath)
+      let targetIdx = without.findIndex(t => t.path === targetPath)
+      if (targetIdx === -1) return prev
+      if (position === 'after') targetIdx += 1
+      const next = [...without.slice(0, targetIdx), moving, ...without.slice(targetIdx)]
+      return next
+    })
+  }, [])
 
   // ─────────────────────────────────────────────────────────────────
   // Explorer: Context Menu Actions
@@ -779,6 +928,9 @@ export default function App() {
       case 'refresh':
         await refreshTree()
         break
+      case 'reveal':
+        try { await api.shell.showItemInFolder(node.path) } catch { /* ignore */ }
+        break
     }
   }, [openFile])
 
@@ -801,9 +953,91 @@ export default function App() {
       const primary = updated.find(f => f.path.toLowerCase() === String(projectRoot).toLowerCase()) || updated[0]
       if (primary) setFileTree(primary.tree)
     } catch (err) {
-      showError(`Cannot refresh: ${err.message}`)
+      showError(`Impossible d'actualiser l'explorateur : ${err.message}`)
     }
   }
+
+  // ─── Révéler dans l'Explorateur Windows ───────────────────────────
+  const handleRevealInExplorer = useCallback(async (targetPath) => {
+    const target = targetPath || activeTab
+    if (!target || String(target).startsWith('extension:')) return
+    try {
+      await api.shell.showItemInFolder(target)
+    } catch {
+      // Ignore.
+    }
+  }, [activeTab])
+
+  // ─── Déplacer un fichier / dossier (glisser-déposer dans l'explorateur) ──
+  const handleMoveNode = useCallback(async (sourcePath, destPath) => {
+    if (!sourcePath || !destPath || sourcePath === destPath) return
+    try {
+      await fileService.rename(sourcePath, destPath)
+      const norm = (s) => String(s).replace(/\\/g, '/').toLowerCase()
+      const src = norm(sourcePath)
+      const remap = (p) => {
+        if (norm(p) === src) return destPath
+        if (norm(p).startsWith(src + '/')) return destPath + p.slice(sourcePath.length)
+        return p
+      }
+      setTabs(prev => prev.map(t => (t.type === 'extension' ? t : { ...t, path: remap(t.path) })))
+      setActiveTab(prev => (prev && !prev.startsWith('extension:') ? remap(prev) : prev))
+      closedTabsRef.current = closedTabsRef.current.map(t => (t.type === 'extension' ? t : { ...t, path: remap(t.path) }))
+      await refreshTree()
+      toastService.success('Élément déplacé', basename(sourcePath), { duration: 1800 })
+    } catch (err) {
+      toastService.error('Déplacement impossible', err.message || String(err))
+    }
+  }, [refreshTree])
+
+  // ─── Glisser-déposer de fichiers depuis Windows ───────────────────
+  const handleAppDragEnter = useCallback((e) => {
+    if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return
+    e.preventDefault()
+    fileDragDepthRef.current += 1
+    setIsFileDragOver(true)
+  }, [])
+
+  const handleAppDragOver = useCallback((e) => {
+    if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'copy'
+  }, [])
+
+  const handleAppDragLeave = useCallback((e) => {
+    if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return
+    fileDragDepthRef.current = Math.max(0, fileDragDepthRef.current - 1)
+    if (fileDragDepthRef.current === 0) setIsFileDragOver(false)
+  }, [])
+
+  const handleAppDrop = useCallback(async (e) => {
+    const files = Array.from(e.dataTransfer?.files || [])
+    if (files.length === 0) return
+    e.preventDefault()
+    fileDragDepthRef.current = 0
+    setIsFileDragOver(false)
+    const paths = files
+      .map(f => {
+        try { return window.electronAPI?.getPathForFile?.(f) || '' } catch { return '' }
+      })
+      .filter(Boolean)
+    let folderOpened = false
+    for (const p of paths) {
+      try {
+        const st = await fileService.stat(p)
+        if (st && st.isDirectory) {
+          if (!folderOpened) {
+            await handleOpenFolder(p)
+            folderOpened = true
+          }
+        } else if (!folderOpened) {
+          await openFile({ path: p, isDir: false })
+        }
+      } catch (err) {
+        toastService.error("Impossible d'ouvrir l'élément", `${basename(p)} : ${err.message}`)
+      }
+    }
+  }, [handleOpenFolder, openFile])
 
   // After a project-wide replace, refresh the tree and reload clean buffers.
   const handleFilesReplaced = async () => {
@@ -906,20 +1140,27 @@ export default function App() {
   // Sidebar resize drag
   // ─────────────────────────────────────────────────────────────────
   const handleSidebarResizeStart = (e) => {
+    if (e.button !== 0) return
     e.preventDefault()
     setIsDraggingSidebar(true)
     const startX = e.clientX
     const startWidth = sidebarWidth
+    let latest = startWidth
 
     const onMove = (ev) => {
       const delta = ev.clientX - startX
-      setSidebarWidth(Math.max(160, Math.min(600, startWidth + delta)))
+      const next = Math.round(Math.max(160, Math.min(600, startWidth + delta)))
+      latest = next
+      setSidebarWidth(next)
     }
     const onUp = () => {
       setIsDraggingSidebar(false)
+      document.body.classList.remove('is-resizing-horizontal')
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup', onUp)
+      writeStored('skj.sidebarWidth', latest)
     }
+    document.body.classList.add('is-resizing-horizontal')
     window.addEventListener('mousemove', onMove)
     window.addEventListener('mouseup', onUp)
   }
@@ -928,20 +1169,27 @@ export default function App() {
   // Chat resize drag
   // ─────────────────────────────────────────────────────────────────
   const handleChatResizeStart = (e) => {
+    if (e.button !== 0) return
     e.preventDefault()
     setIsDraggingChat(true)
     const startX = e.clientX
     const startWidth = chatWidth
+    let latest = startWidth
 
     const onMove = (ev) => {
       const delta = startX - ev.clientX
-      setChatWidth(Math.max(240, Math.min(1000, startWidth + delta)))
+      const next = Math.round(Math.max(240, Math.min(1000, startWidth + delta)))
+      latest = next
+      setChatWidth(next)
     }
     const onUp = () => {
       setIsDraggingChat(false)
+      document.body.classList.remove('is-resizing-horizontal')
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup', onUp)
+      writeStored('skj.chatWidth', latest)
     }
+    document.body.classList.add('is-resizing-horizontal')
     window.addEventListener('mousemove', onMove)
     window.addEventListener('mouseup', onUp)
   }
@@ -971,11 +1219,7 @@ export default function App() {
       document.body.classList.remove('is-resizing-vertical')
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup', onUp)
-      try {
-        localStorage.setItem('skj.terminalHeight', String(latest))
-      } catch {
-        // Ignore storage errors.
-      }
+      writeStored('skj.terminalHeight', latest)
     }
     document.body.classList.add('is-resizing-vertical')
     window.addEventListener('mousemove', onMove)
@@ -984,12 +1228,63 @@ export default function App() {
 
   const handleTerminalResizeReset = () => {
     setTerminalHeight(240)
-    try {
-      localStorage.setItem('skj.terminalHeight', '240')
-    } catch {
-      // Ignore storage errors.
-    }
+    writeStored('skj.terminalHeight', 240)
   }
+
+  // ─────────────────────────────────────────────────────────────────
+  // Notifications de fin de tâche (terminal de tâche) + envoi à SKJ Code
+  // ─────────────────────────────────────────────────────────────────
+  const pendingTasksRef = useRef(new Map())
+
+  useEffect(() => {
+    const onTaskStarted = (e) => {
+      const detail = e.detail || {}
+      if (detail.terminalId) pendingTasksRef.current.set(detail.terminalId, detail.title || 'Tâche')
+    }
+    const onTerminalClosed = (e) => {
+      const detail = e.detail || {}
+      if (detail.terminalId) pendingTasksRef.current.delete(detail.terminalId)
+    }
+    const onTaskFinished = (e) => {
+      const d = e.detail || {}
+      const id = d.terminalId
+      if (!id) return
+      const title = pendingTasksRef.current.get(id) || d.title || 'Tâche'
+      pendingTasksRef.current.delete(id)
+      const code = Number(d.code)
+      const ok = code === 0
+      const label = ok ? 'Tâche terminée' : 'Tâche échouée'
+      const detail = ok ? title : `${title} (code ${code})`
+      toastService[ok ? 'success' : 'error'](label, detail, { duration: 5500 })
+      notifyDesktop(label, detail)
+    }
+    window.addEventListener('skj:task-started', onTaskStarted)
+    window.addEventListener('skj:terminal-closed', onTerminalClosed)
+    window.addEventListener('skj:task-finished', onTaskFinished)
+    return () => {
+      window.removeEventListener('skj:task-started', onTaskStarted)
+      window.removeEventListener('skj:terminal-closed', onTerminalClosed)
+      window.removeEventListener('skj:task-finished', onTaskFinished)
+    }
+  }, [])
+
+  useEffect(() => {
+    const onSendToSkjCode = (e) => {
+      const text = String(e.detail?.text || '').trim()
+      if (!text) return
+      if (!latest.current?.projectRoot) {
+        toastService.error('SKJ Code indisponible', "Ouvrez d'abord un dossier de projet.")
+        return
+      }
+      setIsChatOpen(true)
+      setTimeout(() => {
+        terminalService.input('skjcode-panel', text)
+        setTimeout(() => terminalService.input('skjcode-panel', '\r'), 150)
+      }, 400)
+    }
+    window.addEventListener('skj:send-to-skjcode', onSendToSkjCode)
+    return () => window.removeEventListener('skj:send-to-skjcode', onSendToSkjCode)
+  }, [])
 
   // ─────────────────────────────────────────────────────────────────
   // Active file info for status bar
@@ -1029,7 +1324,7 @@ export default function App() {
   // Error helper
   // ─────────────────────────────────────────────────────────────────
   function showError(msg) {
-    alert(msg) // Will be replaced by a toast system later
+    toastService.error('Erreur', String(msg || 'Une erreur est survenue.'))
   }
 
   // ─────────────────────────────────────────────────────────────────
@@ -1046,6 +1341,11 @@ export default function App() {
     handleSaveAll,
     handleCloseTab,
     handleCloseAllTabs,
+    reopenClosedTab,
+    navigateHistory,
+    activateRelativeTab,
+    handleRevealInExplorer,
+    handleReorderTabs,
     openDialog,
     handleOpenFolder,
     handleAddFolder,
@@ -1083,6 +1383,14 @@ export default function App() {
       ['file.closeTab', () => latest.current.activeTab && latest.current.handleCloseTab(latest.current.activeTab), { title: 'Close Tab', category: 'Fichier', keybinding: 'ctrl+w', when: 'hasActiveTab' }],
       ['file.closeAllTabs', () => latest.current.handleCloseAllTabs(), { title: 'Close All Tabs', category: 'Fichier', keybinding: 'ctrl+k ctrl+w', when: 'hasActiveTab' }],
       ['file.newWindow', () => api.window.new(), { title: 'New Window', category: 'Fichier', keybinding: 'ctrl+shift+n' }],
+
+      // ── Navigation éditeur ──────────────────────────────────
+      ['workbench.reopenClosedTab', () => latest.current.reopenClosedTab(), { title: 'Rouvrir le dernier onglet fermé', category: 'Affichage', keybinding: 'ctrl+shift+t' }],
+      ['workbench.nextTab', () => latest.current.activateRelativeTab(1), { title: 'Onglet suivant', category: 'Affichage', keybinding: 'ctrl+tab' }],
+      ['workbench.prevTab', () => latest.current.activateRelativeTab(-1), { title: 'Onglet précédent', category: 'Affichage', keybinding: 'ctrl+shift+tab' }],
+      ['workbench.back', () => latest.current.navigateHistory(-1), { title: 'Fichier précédent', category: 'Affichage', keybinding: 'alt+left' }],
+      ['workbench.forward', () => latest.current.navigateHistory(1), { title: 'Fichier suivant', category: 'Affichage', keybinding: 'alt+right' }],
+      ['explorer.revealActiveFile', () => latest.current.handleRevealInExplorer(), { title: "Révéler dans l'Explorateur", category: 'Explorateur', when: 'hasActiveTab' }],
 
       // ── Editor ──────────────────────────────────────────────
       ['editor.undo', editorAction('undo'), { title: 'Undo', category: 'Éditeur', keybinding: 'ctrl+z' }],
@@ -1189,6 +1497,15 @@ export default function App() {
     const handleCapture = (e) => {
       const target = e.target
       if (target && typeof target.closest === 'function' && target.closest('.monaco-editor, .xterm')) {
+        // Ctrl+F dans un terminal = recherche dans la sortie du terminal
+        // (gérée localement par TerminalPane), pas la recherche Monaco.
+        if (
+          target.closest('.terminal-pane') &&
+          e.ctrlKey && !e.shiftKey && !e.altKey &&
+          (e.key === 'f' || e.key === 'F')
+        ) {
+          return
+        }
         commandService.handleKeyDown(e)
       }
     }
@@ -1206,7 +1523,19 @@ export default function App() {
   // Render
   // ─────────────────────────────────────────────────────────────────
   return (
-    <div className="app">
+    <div
+      className={`app ${isFileDragOver ? 'file-drag-over' : ''}`}
+      onDragEnter={handleAppDragEnter}
+      onDragOver={handleAppDragOver}
+      onDragLeave={handleAppDragLeave}
+      onDrop={handleAppDrop}
+    >
+      {isFileDragOver && (
+        <div className="file-drop-overlay" aria-hidden="true">
+          <Icon name="download" size={30} strokeWidth={1.4} />
+          <span>Déposez pour ouvrir dans SKJ IDE</span>
+        </div>
+      )}
       {/* Title Bar */}
       <TitleBar 
         projectName={projectName}
@@ -1332,6 +1661,7 @@ export default function App() {
                             onOpen={openFile}
                             onContextMenu={handleContextMenu}
                             onRefresh={refreshTree}
+                            onMoveNode={handleMoveNode}
                           />
                         </div>
                       ))}
@@ -1344,6 +1674,7 @@ export default function App() {
                       onOpen={openFile}
                       onContextMenu={handleContextMenu}
                       onRefresh={refreshTree}
+                      onMoveNode={handleMoveNode}
                     />
                   )
                 )}
@@ -1436,6 +1767,7 @@ export default function App() {
               activeTab={activeTab}
               onSelect={setActiveTab}
               onClose={handleCloseTab}
+              onReorder={handleReorderTabs}
             />
           )}
 
@@ -1559,6 +1891,9 @@ export default function App() {
         isOnline={isOnline}
       />
       )}
+
+      {/* Notifications internes (toasts) */}
+      <ToastContainer />
 
       {/* Context Menu */}
       {contextMenu && (

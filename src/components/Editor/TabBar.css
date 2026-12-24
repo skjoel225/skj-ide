@@ -61,6 +61,22 @@
   flex-shrink: 0;
 }
 
+.tab.dragging {
+  opacity: 0.45;
+}
+.tab.drop-before::before,
+.tab.drop-after::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--brand-primary);
+  z-index: 2;
+}
+.tab.drop-before::before { left: -1px; }
+.tab.drop-after::before { right: -1px; }
+
 /* Indicateur de modifications non enregistrées */
 .tab-dirty-dot {
   width: 7px;

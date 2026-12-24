@@ -77,7 +77,7 @@ body.is-resizing-vertical * {
   transition: color var(--transition-fast), background var(--transition-fast),
     border-color var(--transition-fast);
   white-space: nowrap;
-  min-width: 0;
+  flex-shrink: 0;
 }
 .terminal-tab:hover {
   color: var(--text-secondary);
@@ -124,11 +124,12 @@ body.is-resizing-vertical * {
   color: var(--text-primary);
 }
 
-/* Actions (profil + bouton +) */
+/* Actions (profil + boutons) */
 .terminal-actions {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   padding: 0 6px;
   flex-shrink: 0;
 }
@@ -145,6 +146,106 @@ body.is-resizing-vertical * {
 .terminal-action-btn:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
+}
+.terminal-action-btn.active {
+  background: var(--accent-soft);
+  color: var(--text-accent);
+}
+
+/* Renommage d'onglet */
+.terminal-tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 180px;
+}
+.terminal-tab-rename {
+  width: 110px;
+  height: 20px;
+  padding: 0 5px;
+  background: var(--bg-deepest);
+  border: 1px solid var(--brand-primary);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 12px;
+  outline: none;
+  user-select: text;
+}
+.terminal-tab.split-pane .terminal-tab-icon {
+  color: var(--text-accent);
+}
+
+/* Historique des commandes */
+.terminal-history-menu {
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 8px;
+  z-index: 60;
+  width: 320px;
+  max-width: 70vw;
+  background: var(--bg-elevated);
+  border: 1px solid var(--surface-border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+.terminal-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 9px;
+  border-bottom: 1px solid var(--surface-border);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.terminal-history-head button {
+  color: var(--text-accent);
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.terminal-history-head button:hover {
+  text-decoration: underline;
+}
+.terminal-history-list {
+  max-height: 190px;
+  overflow-y: auto;
+  padding: 3px;
+  display: flex;
+  flex-direction: column;
+}
+.terminal-history-item {
+  text-align: left;
+  padding: 4px 7px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.terminal-history-item:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.terminal-history-empty {
+  padding: 10px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* Pastille « nouvelle erreur expliquée » */
+.terminal-unread-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--brand-primary);
+  margin-left: 2px;
+  flex-shrink: 0;
 }
 
 .terminal-profile-select {
@@ -181,6 +282,18 @@ body.is-resizing-vertical * {
 
 .terminal-instances.hidden {
   display: none;
+}
+
+/* Division du terminal (deux panneaux côte à côte) */
+.terminal-pane-wrap {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+.terminal-instances.split .terminal-pane-wrap + .terminal-pane-wrap {
+  border-left: 1px solid var(--surface-border);
 }
 
 .problems-wrapper {

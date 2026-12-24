@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron')
+const { contextBridge, ipcRenderer, webUtils } = require('electron')
 
 /**
  * Secure bridge between Renderer (React) and Main process (Node.js).
@@ -28,6 +28,21 @@ contextBridge.exposeInMainWorld('electronAPI', {
   shell: {
     openPath: (path) => ipcRenderer.invoke('shell:openPath', path),
     openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
+    showItemInFolder: (path) => ipcRenderer.invoke('shell:showItemInFolder', path),
+  },
+
+  // Chemins réels des fichiers déposés depuis Windows (drag & drop).
+  getPathForFile: (file) => {
+    try {
+      return webUtils.getPathForFile(file)
+    } catch {
+      return ''
+    }
+  },
+
+  // ─── Notifications système ────────────────────────────────────────
+  notifications: {
+    show: (payload) => ipcRenderer.invoke('notifications:show', payload),
   },
 
   // ─── Clipboard ─────────────────────────────────────────────────
@@ -74,14 +89,19 @@ contextBridge.exposeInMainWorld('electronAPI', {
     rollback: (checkpointId, workspace) => ipcRenderer.invoke('migration:rollback', checkpointId, workspace)
   },
 
-  // ─── Groq (explication automatique des erreurs du terminal) ────────
+  // ─── Fournisseurs IA (explication automatique des erreurs du terminal) ──
+  // Les canaux IPC gardent le préfixe « groq: » pour la compatibilité mais
+  // gèrent désormais Groq, OpenAI, Anthropic et Ollama local.
   groq: {
     getConfig: () => ipcRenderer.invoke('groq:getConfig'),
-    saveKey: (key) => ipcRenderer.invoke('groq:saveKey', key),
-    clearKey: () => ipcRenderer.invoke('groq:clearKey'),
-    setModel: (model) => ipcRenderer.invoke('groq:setModel', model),
+    saveKey: (key, provider) => ipcRenderer.invoke('groq:saveKey', key, provider),
+    clearKey: (provider) => ipcRenderer.invoke('groq:clearKey', provider),
+    setModel: (model, provider) => ipcRenderer.invoke('groq:setModel', model, provider),
+    setProvider: (provider) => ipcRenderer.invoke('groq:setProvider', provider),
+    setLanguage: (language) => ipcRenderer.invoke('groq:setLanguage', language),
+    setBaseUrl: (baseUrl) => ipcRenderer.invoke('groq:setBaseUrl', baseUrl),
     setAutoExplain: (enabled) => ipcRenderer.invoke('groq:setAutoExplain', enabled),
-    testKey: (key) => ipcRenderer.invoke('groq:testKey', key),
+    testKey: (key, provider) => ipcRenderer.invoke('groq:testKey', key, provider),
     explain: (payload) => ipcRenderer.invoke('groq:explain', payload),
   },
 

@@ -12,6 +12,11 @@ export const DEFAULT_SETTINGS = {
   formatOnPaste: true,
   formatOnSave: false,
   confirmDelete: true,
+  desktopNotifications: true,
+  defaultShell: '',
+  uiDensity: 'comfortable',
+  uiFontSize: 13,
+  interfaceLanguage: 'fr',
 }
 
 function loadSettings() {
