@@ -82,6 +82,55 @@ export default function TerminalPane({ id, cwd, profileId, isActive, fontSize = 
       terminalService.input(id, data)
     })
 
+    // Clipboard paste (Ctrl+Shift+V, Shift+Insert and right-click).
+    const readClipboardText = async () => {
+      try {
+        if (window.electronAPI?.clipboard?.readText) {
+          return await window.electronAPI.clipboard.readText()
+        }
+        if (navigator.clipboard?.readText) {
+          return await navigator.clipboard.readText()
+        }
+      } catch {
+        // Ignore clipboard errors
+      }
+      return ''
+    }
+    const pasteFromClipboard = async () => {
+      const text = await readClipboardText()
+      if (!text) return
+      term.paste(text)
+      term.focus()
+    }
+    const handlePasteKey = (e) => {
+      const isPaste =
+        (e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'V' || e.key === 'v')) ||
+        (e.shiftKey && !e.ctrlKey && !e.altKey && e.key === 'Insert')
+      if (!isPaste) return
+      e.preventDefault()
+      e.stopPropagation()
+      void pasteFromClipboard()
+    }
+    const handleContextMenu = (e) => {
+      e.preventDefault()
+      const selection = term.getSelection()
+      if (selection) {
+        try {
+          if (window.electronAPI?.clipboard?.writeText) {
+            window.electronAPI.clipboard.writeText(selection)
+          } else {
+            navigator.clipboard?.writeText(selection).catch(() => {})
+          }
+        } catch {
+          // Ignore clipboard errors
+        }
+        return
+      }
+      void pasteFromClipboard()
+    }
+    container.addEventListener('keydown', handlePasteKey, true)
+    container.addEventListener('contextmenu', handleContextMenu)
+
     // PTY output → this terminal
     const offData = terminalService.onData((termId, data) => {
       if (termId === id) term.write(data)
@@ -94,6 +143,8 @@ export default function TerminalPane({ id, cwd, profileId, isActive, fontSize = 
 
     return () => {
       clearTimeout(fitTimer)
+      container.removeEventListener('keydown', handlePasteKey, true)
+      container.removeEventListener('contextmenu', handleContextMenu)
       inputDisposable.dispose()
       offData()
       offExit()

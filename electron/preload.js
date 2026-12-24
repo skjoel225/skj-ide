@@ -29,6 +29,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
     openPath: (path) => ipcRenderer.invoke('shell:openPath', path),
   },
 
+  // ─── Clipboard ─────────────────────────────────────────────────
+  clipboard: {
+    readText: () => ipcRenderer.invoke('clipboard:readText'),
+    writeText: (text) => ipcRenderer.invoke('clipboard:writeText', text),
+  },
+
   // ─── File System ───────────────────────────────────────────────
   fs: {
     readDir: (dirPath) => ipcRenderer.invoke('fs:readDir', dirPath),

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, session, dialog, shell } = require('electron')
+const { app, BrowserWindow, ipcMain, session, dialog, shell, clipboard } = require('electron')
 const path = require('path')
 
 // Import IPC handlers
@@ -75,6 +75,12 @@ app.whenReady().then(() => {
   // --- Shell ---
   ipcMain.handle('shell:openPath', async (_, targetPath) => {
     return await shell.openPath(targetPath)
+  })
+
+  // --- Clipboard (used by terminal paste shortcuts / context menu) ---
+  ipcMain.handle('clipboard:readText', () => clipboard.readText())
+  ipcMain.handle('clipboard:writeText', (_, text) => {
+    clipboard.writeText(String(text ?? ''))
   })
 
   const win = createWindow()
