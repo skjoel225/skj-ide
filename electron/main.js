@@ -11,6 +11,7 @@ const { registerGitHandlers } = require('./ipc/gitHandlers')
 const { registerFormatHandlers } = require('./ipc/formatHandlers')
 const { registerLintHandlers } = require('./ipc/lintHandlers')
 const { registerDebugHandlers } = require('./ipc/debugHandlers')
+const { registerGroqHandlers } = require('./ipc/groqHandlers')
 const updateManager = require('./services/updateManager')
 
 const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged
@@ -76,6 +77,16 @@ app.whenReady().then(() => {
   ipcMain.handle('shell:openPath', async (_, targetPath) => {
     return await shell.openPath(targetPath)
   })
+  ipcMain.handle('shell:openExternal', async (_, url) => {
+    try {
+      const parsed = new URL(String(url))
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false
+      await shell.openExternal(parsed.toString())
+      return true
+    } catch {
+      return false
+    }
+  })
 
   // --- Clipboard (used by terminal paste shortcuts / context menu) ---
   ipcMain.handle('clipboard:readText', () => clipboard.readText())
@@ -95,6 +106,7 @@ app.whenReady().then(() => {
   registerFormatHandlers()
   registerLintHandlers()
   registerDebugHandlers(win)
+  registerGroqHandlers()
 
   updateManager.setMainWindow(win)
   updateManager.start()

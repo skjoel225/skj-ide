@@ -1073,6 +1073,10 @@ export default function App() {
         setIsTerminalOpen(true)
         setTimeout(() => window.dispatchEvent(new Event('skj:show-problems')), 0)
       }, { title: 'Show Problems', category: 'Affichage', keybinding: 'ctrl+shift+m' }],
+      ['view.errorExplainer', () => {
+        setIsTerminalOpen(true)
+        setTimeout(() => window.dispatchEvent(new Event('skj:show-error-explainer')), 50)
+      }, { title: 'Expliquer les erreurs du terminal (IA Groq)', category: 'Affichage' }],
       ['view.toggleChat', () => setIsChatOpen(open => !open), { title: 'Toggle SKJ Code Panel', category: 'Affichage', keybinding: 'ctrl+alt+b' }],
       ['view.zenMode', () => setIsZenMode(v => !v), { title: 'Toggle Zen Mode', category: 'Affichage', keybinding: 'ctrl+k z' }],
       ['view.splitEditor', () => {

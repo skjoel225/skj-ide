@@ -228,7 +228,7 @@ function registerTerminalHandlers(win) {
         }
       })
 
-      sessions.set(id, { ptyProcess })
+      sessions.set(id, { ptyProcess, cols: 120, rows: 30 })
       return { success: true, shell }
     } catch (err) {
       throw new Error(`Cannot create terminal: ${err.message}`)
@@ -247,8 +247,17 @@ function registerTerminalHandlers(win) {
   ipcMain.handle('terminal:resize', async (_, id, cols, rows) => {
     const session = sessions.get(id)
     if (session) {
+      const nextCols = Math.max(cols, 10)
+      const nextRows = Math.max(rows, 3)
+      // Skip no-op resizes: shells like PowerShell repaint their whole buffer
+      // when resized, which would re-emit old output (e.g. already explained errors).
+      if (session.cols === nextCols && session.rows === nextRows) {
+        return { success: true }
+      }
       try {
-        session.ptyProcess.resize(Math.max(cols, 10), Math.max(rows, 3))
+        session.ptyProcess.resize(nextCols, nextRows)
+        session.cols = nextCols
+        session.rows = nextRows
       } catch (err) {
         // Ignore resize errors (can happen during startup)
       }

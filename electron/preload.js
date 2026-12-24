@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // ─── Shell ─────────────────────────────────────────────────────
   shell: {
     openPath: (path) => ipcRenderer.invoke('shell:openPath', path),
+    openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
   },
 
   // ─── Clipboard ─────────────────────────────────────────────────
@@ -71,6 +72,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
     execute: (analysis, workspace) => ipcRenderer.invoke('migration:execute', analysis, workspace),
     history: () => ipcRenderer.invoke('migration:history'),
     rollback: (checkpointId, workspace) => ipcRenderer.invoke('migration:rollback', checkpointId, workspace)
+  },
+
+  // ─── Groq (explication automatique des erreurs du terminal) ────────
+  groq: {
+    getConfig: () => ipcRenderer.invoke('groq:getConfig'),
+    saveKey: (key) => ipcRenderer.invoke('groq:saveKey', key),
+    clearKey: () => ipcRenderer.invoke('groq:clearKey'),
+    setModel: (model) => ipcRenderer.invoke('groq:setModel', model),
+    setAutoExplain: (enabled) => ipcRenderer.invoke('groq:setAutoExplain', enabled),
+    testKey: (key) => ipcRenderer.invoke('groq:testKey', key),
+    explain: (payload) => ipcRenderer.invoke('groq:explain', payload),
   },
 
   // ─── Updates ──────────────────────────────────────────────────────

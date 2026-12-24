@@ -1,6 +1,7 @@
 import React, { useState, useCallback, useEffect } from 'react'
 import TerminalPane from './TerminalPane'
 import ProblemsPanel from './ProblemsPanel'
+import ErrorExplainerPanel from './ErrorExplainerPanel'
 import { terminalService } from '../../services/terminalService'
 import './TerminalTabs.css'
 
@@ -13,6 +14,7 @@ export default function TerminalTabs({ cwd, isOpen, problems = [], onOpenProblem
   const [activeTerminal, setActiveTerminal] = useState('term-1')
   const [activeView, setActiveView] = useState('terminal')
   const [profiles, setProfiles] = useState([])
+  const [errorCount, setErrorCount] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -43,6 +45,7 @@ export default function TerminalTabs({ cwd, isOpen, problems = [], onOpenProblem
     }
     const handleNewTerminal = () => createTerminal()
     const handleShowProblems = () => setActiveView('problems')
+    const handleShowErrorExplainer = () => setActiveView('errors')
     const handleRunTask = (e) => {
       const { command, title, cwd: taskCwd } = e.detail || {}
       if (!command) return
@@ -59,11 +62,13 @@ export default function TerminalTabs({ cwd, isOpen, problems = [], onOpenProblem
     window.addEventListener('skj:terminal:execute', handleExecute)
     window.addEventListener('skj:terminal:new', handleNewTerminal)
     window.addEventListener('skj:show-problems', handleShowProblems)
+    window.addEventListener('skj:show-error-explainer', handleShowErrorExplainer)
     window.addEventListener('skj:terminal:run', handleRunTask)
     return () => {
       window.removeEventListener('skj:terminal:execute', handleExecute)
       window.removeEventListener('skj:terminal:new', handleNewTerminal)
       window.removeEventListener('skj:show-problems', handleShowProblems)
+      window.removeEventListener('skj:show-error-explainer', handleShowErrorExplainer)
       window.removeEventListener('skj:terminal:run', handleRunTask)
     }
   }, [activeTerminal, createTerminal])
@@ -125,6 +130,19 @@ export default function TerminalTabs({ cwd, isOpen, problems = [], onOpenProblem
               <span className="terminal-problem-badge">{problems.length}</span>
             )}
           </div>
+          <div
+            className={`terminal-tab problems-tab error-explainer-tab ${activeView === 'errors' ? 'active' : ''}`}
+            onClick={() => setActiveView('errors')}
+            role="tab"
+            aria-selected={activeView === 'errors'}
+            title="Erreurs du terminal traduites et expliquées en français par Groq"
+          >
+            <span className="terminal-tab-icon">✦</span>
+            <span>Erreurs IA</span>
+            {errorCount > 0 && (
+              <span className="terminal-error-badge">{errorCount}</span>
+            )}
+          </div>
         </div>
 
         <div className="terminal-actions">
@@ -177,6 +195,13 @@ export default function TerminalTabs({ cwd, isOpen, problems = [], onOpenProblem
             />
           </div>
         )}
+        <div className={`error-explainer-wrapper ${activeView === 'errors' ? '' : 'hidden'}`}>
+          <ErrorExplainerPanel
+            projectRoot={cwd}
+            terminals={terminals}
+            onEntryCountChange={setErrorCount}
+          />
+        </div>
       </div>
     </div>
   )
