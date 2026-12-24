@@ -79,7 +79,7 @@ export default function TitleBar({
             className={`menubar-item ${collabMenuOpen ? 'active' : ''}`}
             onClick={() => { setCollabMenuOpen(!collabMenuOpen); setMenuOpen(false); }}
           >
-            Collaborate
+            Collaborer
           </div>
           
           {menuOpen && (
@@ -199,16 +199,16 @@ export default function TitleBar({
           {collabMenuOpen && (
             <div className="menu-dropdown" style={{ left: '50px' }}>
               <div className="menu-entry" onClick={() => { onCollabCreate(); setCollabMenuOpen(false); }}>
-                <span>Create Session...</span>
+                <span>Créer une session...</span>
               </div>
               <div className="menu-entry" onClick={() => { onCollabJoin(); setCollabMenuOpen(false); }}>
-                <span>Join Session...</span>
+                <span>Rejoindre une session...</span>
               </div>
               {isHost && (
                 <>
                   <div className="menu-divider"></div>
                   <div className="menu-entry" onClick={() => { onCollabPermissions(); setCollabMenuOpen(false); }}>
-                    <span>Manage Permissions...</span>
+                    <span>Gérer les permissions...</span>
                   </div>
                 </>
               )}

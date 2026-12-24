@@ -1,6 +1,13 @@
-export const APP_VERSION = '1.5.0'
+export const APP_VERSION = '1.5.1'
 
 export const WHATS_NEW = [
+  {
+    title: 'Correctif 1.5.1 — suivi des curseurs',
+    items: [
+      'Les curseurs des collaborateurs s’affichent désormais à la position exacte avec une barre colorée et le nom du participant.',
+      'Les sélections distantes sont surlignées et la position est envoyée automatiquement dès l’ouverture d’un fichier ou l’arrivée dans la session, sans attendre un mouvement de souris.',
+    ],
+  },
   {
     title: 'Collaboration en temps réel',
     items: [

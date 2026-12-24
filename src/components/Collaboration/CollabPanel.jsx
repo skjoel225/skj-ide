@@ -173,6 +173,9 @@ export default function CollabPanel() {
                 </span>
               ))}
             </div>
+            <div className="collab-cursor-hint">
+              Les curseurs des participants s’affichent automatiquement dans l’éditeur.
+            </div>
           </div>
 
           <div className="collab-section collab-invite">

@@ -215,6 +215,8 @@ export default function EditorPane({ activeTab, tabs, onChange, onCursorChange, 
   const oldDecorationsRef = useRef([])
   const breakpointDecorationsRef = useRef([])
   const remoteCursorsRef = useRef(new Map())
+  const remoteWidgetsRef = useRef(new Map())
+  const pushCursorRef = useRef(null)
   const activeTabRef = useRef(activeTab)
   const tabsRef = useRef(tabs)
   const toggleBreakpointRef = useRef(onToggleBreakpoint)
@@ -283,6 +285,8 @@ export default function EditorPane({ activeTab, tabs, onChange, onCursorChange, 
   const handleEditorDidMount = useCallback((editor, monaco) => {
     editorRef.current = editor
     monacoRef.current = monaco
+    remoteWidgetsRef.current.clear()
+    oldDecorationsRef.current = []
     if (registerGlobal) {
       editorService.setEditor(editor, monaco)
       editor.onDidFocusEditorText(() => commandService.setContext({ editorFocus: true }))
@@ -370,6 +374,11 @@ export default function EditorPane({ activeTab, tabs, onChange, onCursorChange, 
       if (cursorSendTimer) clearTimeout(cursorSendTimer)
       cursorSendTimer = setTimeout(pushCursor, delay)
     }
+    pushCursorRef.current = pushCursor
+    // Envoie immédiatement la position à l'ouverture du fichier / l'arrivée
+    // dans une session pour que les autres voient le curseur sans attendre
+    // un mouvement de souris.
+    setTimeout(pushCursor, 450)
 
     // Cursor position listener
     editor.onDidChangeCursorPosition((e) => {
@@ -714,7 +723,6 @@ export default function EditorPane({ activeTab, tabs, onChange, onCursorChange, 
     if (!safeId) return
     const styleId = `skj-remote-style-${safeId}`
     const color = cursor.color || '#4d8df0'
-    const label = String(cursor.username || 'Collaborateur').replace(/["\\\n\r]/g, '')
     let style = document.getElementById(styleId)
     if (!style) {
       style = document.createElement('style')
@@ -722,30 +730,12 @@ export default function EditorPane({ activeTab, tabs, onChange, onCursorChange, 
       document.head.appendChild(style)
     }
     const css = `
-      .remote-user-${safeId} {
-        box-shadow: inset 2px 0 0 ${color} !important;
-        position: relative;
-      }
-      .remote-user-${safeId}::before {
-        content: "${label}";
-        position: absolute;
-        left: 0;
-        top: -15px;
-        z-index: 30;
-        padding: 0 5px;
-        height: 15px;
-        line-height: 15px;
-        border-radius: 3px 3px 3px 0;
-        background: ${color};
-        color: #ffffff;
-        font-size: 10px;
-        font-weight: 600;
-        white-space: nowrap;
-        pointer-events: none;
-        opacity: 0.95;
+      .remote-line-${safeId} {
+        background: ${color}14 !important;
       }
       .remote-sel-${safeId} {
-        background: ${color}38 !important;
+        background: ${color}48 !important;
+        border-radius: 2px;
       }
     `
     if (style.textContent !== css) style.textContent = css
@@ -762,6 +752,7 @@ export default function EditorPane({ activeTab, tabs, onChange, onCursorChange, 
     } catch {
       cursors = []
     }
+    const activeIds = new Set()
     const decorations = []
     for (const cursor of cursors) {
       const cursorPath = String(cursor.path || '').replace(/\\/g, '/')
@@ -771,12 +762,13 @@ export default function EditorPane({ activeTab, tabs, onChange, onCursorChange, 
       const col = Math.max(1, Number(pos.column) || 1)
       const safeId = String(cursor.userId || '').replace(/[^a-zA-Z0-9_-]/g, '')
       if (!safeId) continue
+      activeIds.add(cursor.userId)
       try {
         ensureRemoteCursorStyle(cursor)
       } catch {
         // Ignore.
       }
-      // Sélection distante (plage surlignée).
+      // Sélection distante : surlignage des caractères sélectionnés.
       const sel = cursor.selection
       if (
         sel &&
@@ -791,7 +783,7 @@ export default function EditorPane({ activeTab, tabs, onChange, onCursorChange, 
               Math.max(1, sel.endColumn || 1)
             ),
             options: {
-              className: `remote-sel-${safeId}`,
+              inlineClassName: `remote-sel-${safeId}`,
               stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
             },
           })
@@ -799,19 +791,83 @@ export default function EditorPane({ activeTab, tabs, onChange, onCursorChange, 
           // Ignore.
         }
       }
-      // Ligne + étiquette du curseur distant.
+      // Ligne active distante (fond discret).
       try {
         decorations.push({
           range: new monaco.Range(line, 1, line, 1),
           options: {
             isWholeLine: true,
-            className: `remote-user-${safeId}`,
+            className: `remote-line-${safeId}`,
             stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
           },
         })
       } catch {
         // Ignore.
       }
+
+      // Curseur visible : widget Monaco positionné exactement à la colonne,
+      // avec barre colorée et étiquette au nom du collaborateur.
+      const color = cursor.color || '#4d8df0'
+      const username = cursor.username || 'Collaborateur'
+      let entry = remoteWidgetsRef.current.get(cursor.userId)
+      if (!entry || entry.editor !== editor) {
+        try {
+          const node = document.createElement('div')
+          node.className = 'skj-remote-cursor'
+          node.style.setProperty('--remote-color', color)
+          const caret = document.createElement('span')
+          caret.className = 'skj-remote-caret'
+          const label = document.createElement('span')
+          label.className = 'skj-remote-label'
+          label.textContent = username
+          node.appendChild(label)
+          node.appendChild(caret)
+          const state = {
+            editor,
+            node,
+            label,
+            pos: { lineNumber: line, column: col },
+          }
+          const widget = {
+            getId: () => `skj-remote-cursor-${safeId}`,
+            getDomNode: () => node,
+            getPosition: () => ({
+              position: state.pos,
+              preference: [
+                monaco.editor.ContentWidgetPositionPreference.EXACT,
+                monaco.editor.ContentWidgetPositionPreference.BELOW,
+              ],
+            }),
+          }
+          state.widget = widget
+          editor.addContentWidget(widget)
+          remoteWidgetsRef.current.set(cursor.userId, state)
+        } catch {
+          // Ignore.
+        }
+      } else {
+        try {
+          entry.label.textContent = username
+          entry.node.style.setProperty('--remote-color', color)
+          if (entry.pos.lineNumber !== line || entry.pos.column !== col) {
+            entry.pos = { lineNumber: line, column: col }
+            editor.removeContentWidget(entry.widget)
+            editor.addContentWidget(entry.widget)
+          }
+        } catch {
+          // Ignore.
+        }
+      }
+    }
+    // Retire les widgets des collaborateurs partis ou sur un autre fichier.
+    for (const [userId, entry] of Array.from(remoteWidgetsRef.current.entries())) {
+      if (activeIds.has(userId)) continue
+      try {
+        if (entry.editor === editor) editor.removeContentWidget(entry.widget)
+      } catch {
+        // Ignore.
+      }
+      remoteWidgetsRef.current.delete(userId)
     }
     try {
       oldDecorationsRef.current = editor.deltaDecorations(oldDecorationsRef.current, decorations)
@@ -822,13 +878,35 @@ export default function EditorPane({ activeTab, tabs, onChange, onCursorChange, 
 
   useEffect(() => {
     const apply = () => applyRemoteCursorsRef.current?.()
+    const pushSoon = () => setTimeout(() => pushCursorRef.current?.(), 250)
     const unsubCursors = collaborationService.onChange('remote-cursors', apply)
-    const unsubRoom = collaborationService.onChange('room', apply)
+    const unsubRoom = collaborationService.onChange('room', () => {
+      apply()
+      pushSoon()
+    })
+    const unsubParticipants = collaborationService.onChange('participants', pushSoon)
     applyRemoteCursorsRef.current?.()
     return () => {
       unsubCursors()
       unsubRoom()
+      unsubParticipants()
     }
+  }, [activeTab, monacoReady])
+
+  // Battement de cœur : renvoie régulièrement la position pour que les
+  // curseurs restent visibles même sans mouvement de souris.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (collaborationService.roomId) pushCursorRef.current?.()
+    }, 2000)
+    return () => clearInterval(timer)
+  }, [])
+
+  // Envoie la position dès qu'un fichier est ouvert / que l'éditeur est prêt.
+  useEffect(() => {
+    if (!monacoReady || !collaborationService.roomId) return undefined
+    const timer = setTimeout(() => pushCursorRef.current?.(), 300)
+    return () => clearTimeout(timer)
   }, [activeTab, monacoReady])
 
   if (!activeFile) {
