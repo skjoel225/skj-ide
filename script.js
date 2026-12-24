@@ -1,35 +1,161 @@
-document.addEventListener('DOMContentLoaded', () => {
-  const downloadBtn = document.getElementById('download-btn');
-  const versionInfo = document.getElementById('version-info');
-  
-  // Basic OS detection
-  const userAgent = window.navigator.userAgent.toLowerCase();
-  let os = 'Unknown';
-  
-  if (userAgent.indexOf('win') !== -1) os = 'Windows';
-  else if (userAgent.indexOf('mac') !== -1) os = 'MacOS';
-  else if (userAgent.indexOf('linux') !== -1) os = 'Linux';
-  
-  if (os === 'Windows') {
-    downloadBtn.querySelector('.text').textContent = 'Télécharger pour Windows';
-    versionInfo.textContent = 'Version 1.2.5 • Windows 10/11';
-    downloadBtn.href = 'https://github.com/skjoel225/skj-ide/releases/download/v1.2.5/SKJ-IDE-Setup-1.2.5.exe';
-  } else {
-    downloadBtn.querySelector('.text').textContent = `Télécharger pour Windows`;
-    versionInfo.textContent = `Version 1.2.5 • Vous semblez être sur ${os}, mais seul Windows est supporté pour le moment.`;
-    downloadBtn.href = 'https://github.com/skjoel225/skj-ide/releases/download/v1.2.5/SKJ-IDE-Setup-1.2.5.exe';
+(() => {
+  const REPO = 'skjoel225/skj-ide'
+  const FALLBACK = {
+    version: '1.5.0',
+    date: '2026-12-24T14:38:00.777Z',
+    url: 'https://github.com/skjoel225/skj-ide/releases/download/v1.5.0/SKJ-IDE-Setup-1.5.0.exe',
+    notes: `
+      <ul>
+        <li>Collaboration temps réel : suivi des curseurs et sélections, chat, terminal partagé, invitation par lien.</li>
+        <li>Git avancé : historique, graphe des branches, stash, tags, conflits, indexation par bloc, blame inline.</li>
+        <li>Erreurs IA (Groq, OpenAI, Anthropic, Ollama) avec explications détaillées en français.</li>
+        <li>SKJ Code intégré, panneau terminal redimensionnable, historique local et espaces de travail.</li>
+      </ul>`,
   }
 
-  // Simulate download click
-  downloadBtn.addEventListener('click', (e) => {
-    // We let the default href behavior happen (downloading the file)
-    console.log('Downloading SKJ IDE...');
-    
-    // Optional: show a toast or message
-    const originalText = downloadBtn.querySelector('.text').textContent;
-    downloadBtn.querySelector('.text').textContent = 'Téléchargement en cours...';
-    setTimeout(() => {
-      downloadBtn.querySelector('.text').textContent = originalText;
-    }, 3000);
-  });
-});
+  const $ = (id) => document.getElementById(id)
+  const downloadBtn = $('download-btn')
+  const downloadBtnBottom = $('download-btn-bottom')
+  const versionInfo = $('version-info')
+  const releaseTitle = $('release-title')
+  const releaseDate = $('release-date')
+  const releaseNotes = $('release-notes')
+  const releaseNotesLink = $('release-notes-link')
+  const footerVersion = $('footer-version')
+
+  function detectOS() {
+    const ua = window.navigator.userAgent.toLowerCase()
+    if (ua.includes('win')) return 'Windows'
+    if (ua.includes('mac')) return 'MacOS'
+    if (ua.includes('linux')) return 'Linux'
+    return 'votre système'
+  }
+
+  function escapeHtml(text) {
+    return String(text || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+  }
+
+  function inlineFormat(text) {
+    return escapeHtml(text)
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+  }
+
+  // Rendu Markdown très léger des notes de version GitHub (titres, listes, gras, code).
+  function renderMarkdown(markdown) {
+    const lines = String(markdown || '').replace(/\r/g, '').split('\n')
+    const html = []
+    let inList = false
+    const closeList = () => {
+      if (inList) { html.push('</ul>'); inList = false }
+    }
+    for (const raw of lines) {
+      const line = raw.trim()
+      if (!line) { closeList(); continue }
+      if (/^#{1,4}\s+/.test(line)) {
+        closeList()
+        html.push(`<h4>${inlineFormat(line.replace(/^#{1,4}\s+/, ''))}</h4>`)
+      } else if (/^[-*]\s+/.test(line)) {
+        if (!inList) { html.push('<ul>'); inList = true }
+        html.push(`<li>${inlineFormat(line.replace(/^[-*]\s+/, ''))}</li>`)
+      } else {
+        closeList()
+        html.push(`<p>${inlineFormat(line)}</p>`)
+      }
+    }
+    closeList()
+    return html.join('')
+  }
+
+  function formatDate(iso) {
+    if (!iso) return ''
+    try {
+      return new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
+    } catch {
+      return ''
+    }
+  }
+
+  let currentDownloadUrl = FALLBACK.url
+  let currentVersion = FALLBACK.version
+
+  function applyRelease({ version, date, url, notesHtml, htmlUrl }) {
+    currentVersion = version
+    currentDownloadUrl = url
+    const os = detectOS()
+    downloadBtn.href = url
+    downloadBtnBottom.href = url
+    if (os === 'Windows') {
+      versionInfo.textContent = `Version ${version} • Windows 10/11`
+      downloadBtn.querySelector('.text').textContent = 'Télécharger pour Windows'
+    } else {
+      versionInfo.textContent = `Version ${version} • Vous semblez être sur ${os}, seul Windows est pris en charge pour le moment`
+      downloadBtn.querySelector('.text').textContent = 'Télécharger pour Windows'
+    }
+    releaseTitle.textContent = `Dernière Release : v${version}`
+    releaseDate.textContent = formatDate(date) || 'date inconnue'
+    if (notesHtml) releaseNotes.innerHTML = notesHtml
+    if (htmlUrl) releaseNotesLink.href = htmlUrl
+    footerVersion.textContent = version
+  }
+
+  function applyFallback() {
+    applyRelease({
+      version: FALLBACK.version,
+      date: FALLBACK.date,
+      url: FALLBACK.url,
+      notesHtml: FALLBACK.notes,
+      htmlUrl: `https://github.com/${REPO}/releases/latest`,
+    })
+  }
+
+  async function loadLatestRelease() {
+    try {
+      const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest?ts=${Date.now()}`, {
+        headers: { Accept: 'application/vnd.github+json' },
+        cache: 'no-store',
+      })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const release = await res.json()
+      const tag = String(release.tag_name || '').trim()
+      const version = tag.replace(/^v/i, '')
+      const assets = Array.isArray(release.assets) ? release.assets : []
+      const exe = assets.find((a) => /^SKJ[- ]?IDE[- ]?Setup[- ].*\.exe$/i.test(a.name)) || assets.find((a) => /\.exe$/i.test(a.name))
+      if (!version || !exe || !exe.browser_download_url) throw new Error('Release sans installateur')
+      applyRelease({
+        version,
+        date: release.published_at || release.created_at,
+        url: exe.browser_download_url,
+        notesHtml: release.body ? renderMarkdown(release.body) : null,
+        htmlUrl: release.html_url || `https://github.com/${REPO}/releases/latest`,
+      })
+    } catch (err) {
+      // Repli sur la dernière version connue si l'API GitHub est indisponible.
+      console.warn('SKJ IDE: impossible de charger la dernière release, utilisation du lien de secours.', err)
+      applyFallback()
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const y = $('year')
+    if (y) y.textContent = String(new Date().getFullYear())
+    applyFallback()
+    loadLatestRelease()
+
+    // Retour visuel au clic sur le bouton de téléchargement.
+    ;[downloadBtn, downloadBtnBottom].forEach((btn) => {
+      if (!btn) return
+      btn.addEventListener('click', () => {
+        const label = btn === downloadBtn ? btn.querySelector('.text') : btn
+        if (!label) return
+        const original = label.textContent
+        label.textContent = 'Téléchargement en cours…'
+        setTimeout(() => { label.textContent = original }, 3500)
+      })
+    })
+  })
+})()
