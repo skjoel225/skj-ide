@@ -1,9 +1,9 @@
 (() => {
   const REPO = 'skjoel225/skj-ide'
   const FALLBACK = {
-    version: '1.5.0',
+    version: '1.5.1',
     date: '2026-12-24T14:38:00.777Z',
-    url: 'https://github.com/skjoel225/skj-ide/releases/download/v1.5.0/SKJ-IDE-Setup-1.5.0.exe',
+    url: 'https://github.com/skjoel225/skj-ide/releases/download/v1.5.1/SKJ-IDE-Setup-1.5.1.exe',
     notes: `
       <ul>
         <li>Collaboration temps réel : suivi des curseurs et sélections, chat, terminal partagé, invitation par lien.</li>
