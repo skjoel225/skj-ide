@@ -137,6 +137,73 @@ function registerGitHandlers() {
       return { success: false, error: err.message };
     }
   });
+
+  const wrap = (handler) => async (...args) => {
+    try {
+      return await handler(...args);
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
+  };
+
+  ipcMain.handle('git:stagePatch', wrap((_, projectRoot, patch, options) =>
+    gitService.stagePatch(projectRoot, patch, options || {})));
+  ipcMain.handle('git:graph', wrap((_, projectRoot, limit) => gitService.getGraph(projectRoot, limit)));
+  ipcMain.handle('git:tags', wrap((_, projectRoot) => gitService.getTags(projectRoot)));
+  ipcMain.handle('git:createTag', wrap((_, projectRoot, name) => gitService.createTag(projectRoot, name)));
+  ipcMain.handle('git:deleteTag', wrap((_, projectRoot, name) => gitService.deleteTag(projectRoot, name)));
+  ipcMain.handle('git:stashPush', wrap((_, projectRoot, message) => gitService.stashPush(projectRoot, message)));
+  ipcMain.handle('git:stashList', wrap((_, projectRoot) => gitService.stashList(projectRoot)));
+  ipcMain.handle('git:stashPop', wrap((_, projectRoot, ref) => gitService.stashPop(projectRoot, ref)));
+  ipcMain.handle('git:stashDrop', wrap((_, projectRoot, ref) => gitService.stashDrop(projectRoot, ref)));
+  ipcMain.handle('git:resolveConflict', wrap((_, projectRoot, filePath, strategy) =>
+    gitService.resolveConflict(projectRoot, filePath, strategy)));
+  ipcMain.handle('git:blame', wrap((_, projectRoot, filePath) => gitService.blame(projectRoot, filePath)));
+  ipcMain.handle('git:githubRepo', wrap((_, projectRoot) => gitService.getGithubRepo(projectRoot)));
+
+  // ─── GitHub (API publique) : issues & pull requests ─────────────────
+  ipcMain.handle('github:list', async (_, projectRoot) => {
+    try {
+      const repo = await gitService.getGithubRepo(projectRoot);
+      if (!repo.success) return repo;
+      const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'skj-ide' };
+      const [issuesRes, pullsRes] = await Promise.all([
+        fetch(`https://api.github.com/repos/${repo.owner}/${repo.repo}/issues?state=open&per_page=30`, { headers }),
+        fetch(`https://api.github.com/repos/${repo.owner}/${repo.repo}/pulls?state=open&per_page=30`, { headers }),
+      ]);
+      const issuesData = await issuesRes.json().catch(() => null);
+      const pullsData = await pullsRes.json().catch(() => null);
+      if (!issuesRes.ok && !pullsRes.ok) {
+        const message = (issuesData && issuesData.message) || `Erreur GitHub (HTTP ${issuesRes.status}).`;
+        return { success: false, error: message, repo };
+      }
+      const issues = Array.isArray(issuesData)
+        ? issuesData.filter((it) => !it.pull_request).map((it) => ({
+            number: it.number,
+            title: it.title,
+            state: it.state,
+            user: it.user && it.user.login,
+            url: it.html_url,
+            created_at: it.created_at,
+          }))
+        : [];
+      const pulls = Array.isArray(pullsData)
+        ? pullsData.map((pr) => ({
+            number: pr.number,
+            title: pr.title,
+            state: pr.state,
+            user: pr.user && pr.user.login,
+            url: pr.html_url,
+            created_at: pr.created_at,
+            head: pr.head && pr.head.ref,
+            base: pr.base && pr.base.ref,
+          }))
+        : [];
+      return { success: true, repo, issues, pulls };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
+  });
 }
 
 module.exports = { registerGitHandlers };

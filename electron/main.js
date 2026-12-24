@@ -12,9 +12,73 @@ const { registerFormatHandlers } = require('./ipc/formatHandlers')
 const { registerLintHandlers } = require('./ipc/lintHandlers')
 const { registerDebugHandlers } = require('./ipc/debugHandlers')
 const { registerGroqHandlers } = require('./ipc/groqHandlers')
+const { registerHistoryHandlers } = require('./ipc/historyHandlers')
 const updateManager = require('./services/updateManager')
 
 const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged
+
+// ─── Lien d'invitation skj-ide://join/CODE ─────────────────────────────
+const COLLAB_PROTOCOL = 'skj-ide'
+let pendingCollabLink = null
+
+try {
+  if (process.defaultApp) {
+    if (process.argv.length >= 2) {
+      app.setAsDefaultProtocolClient(COLLAB_PROTOCOL, process.execPath, [path.resolve(process.argv[1])])
+    }
+  } else {
+    app.setAsDefaultProtocolClient(COLLAB_PROTOCOL)
+  }
+} catch {
+  // Enregistrement du protocole best-effort.
+}
+
+const startupLink = process.argv.find(
+  (arg) => typeof arg === 'string' && arg.startsWith(`${COLLAB_PROTOCOL}://`)
+)
+if (startupLink) pendingCollabLink = startupLink
+
+const gotSingleInstanceLock = app.requestSingleInstanceLock()
+if (!gotSingleInstanceLock) {
+  app.quit()
+} else {
+  app.on('second-instance', (_event, argv) => {
+    const link = argv.find(
+      (arg) => typeof arg === 'string' && arg.startsWith(`${COLLAB_PROTOCOL}://`)
+    )
+    const win = BrowserWindow.getAllWindows()[0]
+    if (win) {
+      if (win.isMinimized()) win.restore()
+      win.show()
+      win.focus()
+      if (link) {
+        try {
+          win.webContents.send('collab:join-link', link)
+        } catch {
+          // Ignore.
+        }
+      }
+    } else if (link) {
+      pendingCollabLink = link
+      createWindow()
+    }
+  })
+  app.on('open-url', (event, url) => {
+    event.preventDefault()
+    const win = BrowserWindow.getAllWindows()[0]
+    if (win) {
+      try {
+        win.webContents.send('collab:join-link', url)
+      } catch {
+        // Ignore.
+      }
+      win.show()
+      win.focus()
+    } else {
+      pendingCollabLink = url
+    }
+  })
+}
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -48,6 +112,19 @@ function createWindow() {
     // nothing needed
   })
 
+  win.webContents.once('did-finish-load', () => {
+    if (!pendingCollabLink) return
+    const link = pendingCollabLink
+    pendingCollabLink = null
+    setTimeout(() => {
+      try {
+        win.webContents.send('collab:join-link', link)
+      } catch {
+        // Ignore.
+      }
+    }, 1500)
+  })
+
   // Handle window control IPC (custom title bar)
   ipcMain.on('window:minimize', () => win.minimize())
   ipcMain.on('window:maximize', () => {
@@ -73,6 +150,7 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  if (!gotSingleInstanceLock) return
   // Auto-allow permissions (like Microphone for WebRTC and Speech Recognition)
   session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
     callback(true)
@@ -91,6 +169,19 @@ app.whenReady().then(() => {
       if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false
       await shell.openExternal(parsed.toString())
       return true
+    } catch {
+      return false
+    }
+  })
+
+  ipcMain.handle('shell:openCredentialManager', async () => {
+    try {
+      const { spawn } = require('child_process')
+      if (process.platform === 'win32') {
+        spawn('control.exe', ['keymgr.dll'], { detached: true, stdio: 'ignore' }).unref()
+        return true
+      }
+      return false
     } catch {
       return false
     }
@@ -152,6 +243,7 @@ app.whenReady().then(() => {
   registerLintHandlers()
   registerDebugHandlers(win)
   registerGroqHandlers()
+  registerHistoryHandlers()
 
   updateManager.setMainWindow(win)
   updateManager.start()

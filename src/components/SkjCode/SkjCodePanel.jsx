@@ -19,14 +19,32 @@ export default function SkjCodePanel({ projectRoot }) {
           {projectName && <span className="skjcode-project">{projectName}</span>}
         </div>
         {projectRoot && (
-          <button
-            type="button"
-            className="skjcode-restart"
-            onClick={() => setRestartKey(k => k + 1)}
-            title="Redémarrer SKJ Code"
-          >
-            <Icon name="refresh" size={12} strokeWidth={1.6} /> Relancer
-          </button>
+          <div className="skjcode-actions">
+            <button
+              type="button"
+              className="skjcode-restart"
+              onClick={() => window.dispatchEvent(new Event('skj:skjcode-send-context'))}
+              title="Envoyer le fichier actif et la position du curseur à SKJ Code"
+            >
+              <Icon name="file" size={12} strokeWidth={1.5} /> Contexte
+            </button>
+            <button
+              type="button"
+              className="skjcode-restart"
+              onClick={() => window.dispatchEvent(new Event('skj:show-skjcode-history'))}
+              title="Historique des demandes envoyées à SKJ Code"
+            >
+              <Icon name="history" size={12} strokeWidth={1.5} /> Historique
+            </button>
+            <button
+              type="button"
+              className="skjcode-restart"
+              onClick={() => setRestartKey(k => k + 1)}
+              title="Redémarrer SKJ Code"
+            >
+              <Icon name="refresh" size={12} strokeWidth={1.6} /> Relancer
+            </button>
+          </div>
         )}
       </div>
 

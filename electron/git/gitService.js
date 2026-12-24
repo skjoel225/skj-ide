@@ -46,13 +46,18 @@ function parseStatusLine(line) {
   const hasWorktreeChange = !untracked && !ignored && worktree !== ' ' && worktree !== '?';
 
   let kind = 'modified';
+  const isConflict =
+    index === 'U' ||
+    worktree === 'U' ||
+    (index === 'A' && worktree === 'A') ||
+    (index === 'D' && worktree === 'D');
   if (untracked) kind = 'untracked';
   else if (ignored) kind = 'ignored';
+  else if (isConflict) kind = 'conflicted';
   else if (index === 'A' || worktree === 'A') kind = 'added';
   else if (index === 'D' || worktree === 'D') kind = 'deleted';
   else if (index === 'R') kind = 'renamed';
   else if (index === 'C') kind = 'copied';
-  else if (index === 'U' || worktree === 'U') kind = 'conflicted';
   else if (index === 'M' || worktree === 'M') kind = 'modified';
 
   return {
@@ -264,6 +269,152 @@ class GitService {
   async fetch(projectRoot) {
     const res = await runGit(projectRoot, ['fetch', '--all']);
     return res.ok ? { success: true } : { success: false, error: res.error };
+  }
+
+  /** Apply a single-hunk patch to the index (stage) or reverse it (unstage). */
+  async stagePatch(projectRoot, patchText, { reverse = false } = {}) {
+    if (!patchText || !String(patchText).trim()) {
+      return { success: false, error: 'Bloc de modifications vide.' };
+    }
+    const fs = require('fs');
+    const os = require('os');
+    const path = require('path');
+    const tmp = path.join(
+      os.tmpdir(),
+      `skj-patch-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.patch`
+    );
+    try {
+      fs.writeFileSync(tmp, String(patchText).endsWith('\n') ? patchText : `${patchText}\n`, 'utf8');
+      const args = ['apply', '--cached', '--whitespace=nowarn'];
+      if (reverse) args.push('--reverse');
+      args.push(tmp);
+      const res = await runGit(projectRoot, args);
+      return res.ok ? { success: true } : { success: false, error: res.error };
+    } catch (err) {
+      return { success: false, error: err.message };
+    } finally {
+      try { fs.unlinkSync(tmp); } catch { /* ignore */ }
+    }
+  }
+
+  /** ASCII commit graph for all branches. */
+  async getGraph(projectRoot, limit = 80) {
+    const res = await runGit(projectRoot, [
+      'log',
+      `--max-count=${limit}`,
+      '--graph',
+      '--all',
+      '--decorate=short',
+      '--oneline',
+    ]);
+    if (!res.ok) return { success: true, graph: '' };
+    return { success: true, graph: res.stdout };
+  }
+
+  async getTags(projectRoot) {
+    const res = await runGit(projectRoot, ['tag', '--list', '--sort=-creatordate']);
+    if (!res.ok) return { success: true, tags: [] };
+    return { success: true, tags: res.stdout.split('\n').map((l) => l.trim()).filter(Boolean) };
+  }
+
+  async createTag(projectRoot, name) {
+    const clean = String(name || '').trim();
+    if (!clean) return { success: false, error: 'Nom de tag manquant.' };
+    const res = await runGit(projectRoot, ['tag', clean]);
+    return res.ok ? { success: true } : { success: false, error: res.error };
+  }
+
+  async deleteTag(projectRoot, name) {
+    const res = await runGit(projectRoot, ['tag', '-d', String(name || '')]);
+    return res.ok ? { success: true } : { success: false, error: res.error };
+  }
+
+  async stashPush(projectRoot, message = '') {
+    const args = ['stash', 'push', '-u'];
+    if (String(message || '').trim()) args.push('-m', String(message).trim());
+    const res = await runGit(projectRoot, args);
+    return res.ok
+      ? { success: true, output: (res.stdout + res.stderr).trim() }
+      : { success: false, error: res.error };
+  }
+
+  async stashList(projectRoot) {
+    const res = await runGit(projectRoot, ['stash', 'list', '--pretty=format:%gd%x1f%gs%x1f%cr']);
+    if (!res.ok) return { success: true, stashes: [] };
+    const stashes = res.stdout
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        const [ref, message, date] = line.split('\x1f');
+        return { ref: (ref || '').trim(), message: (message || '').trim(), date: (date || '').trim() };
+      });
+    return { success: true, stashes };
+  }
+
+  async stashPop(projectRoot, ref = 'stash@{0}') {
+    const res = await runGit(projectRoot, ['stash', 'pop', ref]);
+    return res.ok
+      ? { success: true, output: (res.stdout + res.stderr).trim() }
+      : { success: false, error: res.error };
+  }
+
+  async stashDrop(projectRoot, ref = 'stash@{0}') {
+    const res = await runGit(projectRoot, ['stash', 'drop', ref]);
+    return res.ok ? { success: true } : { success: false, error: res.error };
+  }
+
+  async resolveConflict(projectRoot, filePath, strategy = 'ours') {
+    const flag = strategy === 'theirs' ? '--theirs' : '--ours';
+    const checkoutRes = await runGit(projectRoot, ['checkout', flag, '--', filePath]);
+    if (!checkoutRes.ok) return { success: false, error: checkoutRes.error };
+    const addRes = await runGit(projectRoot, ['add', '--', filePath]);
+    return addRes.ok ? { success: true } : { success: false, error: addRes.error };
+  }
+
+  /** Blame ligne par ligne pour l'affichage inline dans l'éditeur. */
+  async blame(projectRoot, filePath) {
+    const res = await runGit(projectRoot, ['blame', '--line-porcelain', '--', filePath]);
+    if (!res.ok) return { success: false, error: res.error, lines: [] };
+    const lines = [];
+    let current = null;
+    for (const raw of res.stdout.split('\n')) {
+      if (!raw) continue;
+      if (raw.startsWith('\t')) {
+        if (current) {
+          lines.push(current);
+          current = null;
+        }
+        continue;
+      }
+      const header = /^([0-9a-f]{40})\s+\d+\s+(\d+)(?:\s+\d+)?$/.exec(raw);
+      if (header) {
+        if (current) lines.push(current);
+        current = {
+          hash: header[1].slice(0, 8),
+          line: Number(header[2]),
+          author: '',
+          time: 0,
+          summary: '',
+        };
+        continue;
+      }
+      if (!current) continue;
+      if (raw.startsWith('author ')) current.author = raw.slice(7);
+      else if (raw.startsWith('author-time ')) current.time = Number(raw.slice(12)) * 1000;
+      else if (raw.startsWith('summary ')) current.summary = raw.slice(8);
+    }
+    if (current) lines.push(current);
+    return { success: true, lines };
+  }
+
+  /** Remote GitHub d'origine (owner/repo). */
+  async getGithubRepo(projectRoot) {
+    const res = await runGit(projectRoot, ['remote', 'get-url', 'origin']);
+    if (!res.ok) return { success: false, error: 'Aucun remote « origin » configuré.' };
+    const url = res.stdout.trim();
+    const match = /github\.com[:/]([^/]+)\/([^/\s]+?)(?:\.git)?$/i.exec(url);
+    if (!match) return { success: false, error: 'Le remote origin n’est pas un dépôt GitHub.', remote: url };
+    return { success: true, remote: url, owner: match[1], repo: match[2], fullName: `${match[1]}/${match[2]}` };
   }
 
   /** Clone a remote repository into a sub-folder of parentDir. */

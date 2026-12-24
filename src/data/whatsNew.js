@@ -1,6 +1,30 @@
-export const APP_VERSION = '1.4.0'
+export const APP_VERSION = '1.5.0'
 
 export const WHATS_NEW = [
+  {
+    title: 'Collaboration en temps réel',
+    items: [
+      'Suivi des curseurs et des sélections des collaborateurs directement dans l’éditeur (couleur et nom de chaque participant, y compris quand on ouvre le fichier après eux).',
+      'Panneau de collaboration dans la barre de titre : participants en ligne, chat textuel, partage du terminal actif en lecture seule.',
+      'Invitation par lien skj-ide://join/CODE (ou par code à 8 caractères) — le lien ouvre l’application et préremplit la session à rejoindre.',
+    ],
+  },
+  {
+    title: 'Git avancé & GitHub',
+    items: [
+      'Contrôle de source enrichi : onglets Modifications / Historique / Branches, graphe des branches, commits, tags, stash (créer, appliquer, supprimer).',
+      'Indexation bloc par bloc (hunk) dans le diff, résolution des conflits (« Mien » / « Leur »), blame Git inline dans l’éditeur.',
+      'Panneau GitHub : issues et pull requests ouvertes du dépôt, authentification guidée pour push/pull (jetons GitHub, gestionnaire d’identifiants).',
+    ],
+  },
+  {
+    title: 'Confort & SKJ Code',
+    items: [
+      'Historique local des fichiers : un instantané est conservé à chaque sauvegarde, avec comparaison et restauration.',
+      'Espaces de travail enregistrés : dossiers ouverts + disposition de l’interface, à restaurer en un clic.',
+      'SKJ Code : envoi du fichier actif et de la position du curseur en un clic, historique des demandes envoyées (renommer, renvoyer).',
+    ],
+  },
   {
     title: 'SKJ Code intégré',
     items: [
@@ -8,6 +32,7 @@ export const WHATS_NEW = [
       'Collage fiable avec Ctrl+V, Ctrl+Shift+V, Shift+Insert et clic droit (y compris dans les dialogues de clé API et de recherche).',
     ],
   },
+
   {
     title: 'Erreurs IA du terminal',
     items: [

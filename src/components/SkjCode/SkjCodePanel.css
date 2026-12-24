@@ -57,6 +57,13 @@
   max-width: 140px;
 }
 
+.skjcode-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
 .skjcode-restart {
   display: inline-flex;
   align-items: center;

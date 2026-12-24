@@ -11,7 +11,22 @@ import { DEFAULT_SETTINGS } from '../../services/settingsService'
 import BrandMark from '../common/BrandMark'
 import Icon from '../common/Icon'
 import { extractSymbols } from '../../utils/symbolParser'
+import { toastService } from '../../services/toastService'
 import './EditorPane.css'
+
+function formatBlameDate(ms) {
+  if (!ms) return ''
+  const diff = Date.now() - ms
+  const day = 86400000
+  if (diff < 3600000) return `il y a ${Math.max(1, Math.round(diff / 60000))} min`
+  if (diff < day) return `il y a ${Math.round(diff / 3600000)} h`
+  if (diff < day * 30) return `il y a ${Math.round(diff / day)} j`
+  try {
+    return new Date(ms).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })
+  } catch {
+    return ''
+  }
+}
 
 // Monaco's TypeScript worker decides between JS and TS from the model URI
 // extension, not from the language id. Models created without a `path` get an
@@ -206,6 +221,8 @@ export default function EditorPane({ activeTab, tabs, onChange, onCursorChange, 
   const [monacoReady, setMonacoReady] = useState(false)
   const [outlineOpen, setOutlineOpen] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [blameEnabled, setBlameEnabled] = useState(false)
+  const blameDecorationsRef = useRef([])
 
   const fileExt = activeFile ? String(activeFile.path).split('.').pop().toLowerCase() : ''
   const isMarkdownFile = ['md', 'markdown', 'mdx'].includes(fileExt)
@@ -325,6 +342,35 @@ export default function EditorPane({ activeTab, tabs, onChange, onCursorChange, 
       console.warn('Snippet provider registration failed:', err)
     }
 
+    // Envoi (throttlé) de la position + sélection aux collaborateurs.
+    let cursorSendTimer = null
+    const pushCursor = () => {
+      if (!activeTabRef.current) return
+      try {
+        const position = editor.getPosition()
+        const selection = editor.getSelection()
+        if (!position) return
+        collaborationService.sendCursorMove(
+          activeTabRef.current,
+          { lineNumber: position.lineNumber, column: position.column },
+          selection
+            ? {
+                startLineNumber: selection.startLineNumber,
+                startColumn: selection.startColumn,
+                endLineNumber: selection.endLineNumber,
+                endColumn: selection.endColumn,
+              }
+            : null
+        )
+      } catch {
+        // Ignore.
+      }
+    }
+    const scheduleCursorPush = (delay = 70) => {
+      if (cursorSendTimer) clearTimeout(cursorSendTimer)
+      cursorSendTimer = setTimeout(pushCursor, delay)
+    }
+
     // Cursor position listener
     editor.onDidChangeCursorPosition((e) => {
       if (onCursorChange) {
@@ -333,13 +379,13 @@ export default function EditorPane({ activeTab, tabs, onChange, onCursorChange, 
           column: e.position.column,
         })
       }
-      if (activeTabRef.current) {
-        collaborationService.sendCursorMove(activeTabRef.current, {
-          lineNumber: e.position.lineNumber,
-          column: e.position.column,
-        });
-      }
+      scheduleCursorPush(50)
     })
+    editor.onDidChangeCursorSelection(() => {
+      scheduleCursorPush(90)
+    })
+    // Affiche immédiatement les curseurs déjà connus des collaborateurs.
+    setTimeout(() => applyRemoteCursorsRef.current?.(), 80)
 
     // Ctrl+S save handler
     editor.addCommand(
@@ -569,6 +615,83 @@ export default function EditorPane({ activeTab, tabs, onChange, onCursorChange, 
     }
   }, [activeFile?.path, activeFile?.content, projectRoot, monacoReady])
 
+  // ─── Blame Git inline (auteur · date · hash en fin de ligne) ────────
+  useEffect(() => {
+    const clearBlame = () => {
+      const editor = editorRef.current
+      if (editor) {
+        try {
+          blameDecorationsRef.current = editor.deltaDecorations(blameDecorationsRef.current, [])
+        } catch {
+          // Ignore.
+        }
+      }
+      const styleEl = document.getElementById('skj-blame-styles')
+      if (styleEl) styleEl.textContent = ''
+    }
+    if (!blameEnabled || !activeFile || !projectRoot || !monacoReady) {
+      clearBlame()
+      return undefined
+    }
+    if (String(activeFile.path).startsWith('compare:') || String(activeFile.path).startsWith('extension:')) {
+      clearBlame()
+      return undefined
+    }
+    let cancelled = false
+    const timer = setTimeout(async () => {
+      try {
+        const res = await window.electronAPI?.git?.blame?.(projectRoot, activeFile.path)
+        if (cancelled) return
+        if (!res || !res.success) {
+          toastService.info('Blame Git', (res && res.error) || 'Blame indisponible pour ce fichier.')
+          clearBlame()
+          return
+        }
+        const editor = editorRef.current
+        const monaco = monacoRef.current
+        if (!editor || !monaco) return
+        let styleEl = document.getElementById('skj-blame-styles')
+        if (!styleEl) {
+          styleEl = document.createElement('style')
+          styleEl.id = 'skj-blame-styles'
+          document.head.appendChild(styleEl)
+        }
+        const cssRules = []
+        const decorations = (res.lines || []).map((entry) => {
+          const safeId = String(`${entry.line}-${entry.author}-${entry.hash}`)
+            .replace(/[^a-zA-Z0-9]/g, '')
+            .slice(0, 40)
+          const cls = `skj-blame-line-${safeId}`
+          const text = `  ${entry.author} · ${formatBlameDate(entry.time)} · ${entry.hash}`.replace(/["\\\n\r]/g, '')
+          cssRules.push(
+            `.${cls}::before { content: "${text}"; color: var(--text-muted); font-style: italic; font-size: 11px; opacity: 0.8; margin-left: 18px; white-space: nowrap; pointer-events: none; }`
+          )
+          return {
+            range: new monaco.Range(entry.line, 1, entry.line, 1),
+            options: {
+              afterContentClassName: cls,
+              stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+            },
+          }
+        })
+        styleEl.textContent = cssRules.join('\n')
+        try {
+          blameDecorationsRef.current = editor.deltaDecorations(blameDecorationsRef.current, decorations)
+        } catch {
+          // Ignore.
+        }
+      } catch (err) {
+        if (!cancelled) {
+          toastService.info('Blame Git', err.message || 'Blame indisponible.')
+        }
+      }
+    }, 350)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [blameEnabled, activeFile?.path, activeFile?.content, projectRoot, monacoReady])
+
   // Release the global editor reference when the mounted editor goes away.
   useEffect(() => {
     return () => {
@@ -584,83 +707,129 @@ export default function EditorPane({ activeTab, tabs, onChange, onCursorChange, 
     }
   }, [activeTab])
 
-  // Remote cursors listener
-  useEffect(() => {
-    const unsub = collaborationService.onChange('cursor-update', (data) => {
-      if (!activeTab || data.path !== activeTab) {
-        // Cursor is in another file, ignore or remove from this editor
-        remoteCursorsRef.current.delete(data.userId);
-      } else {
-        remoteCursorsRef.current.set(data.userId, data);
+  // ─── Curseurs et sélections des collaborateurs (temps réel) ─────────
+  const applyRemoteCursorsRef = useRef(() => {})
+  const ensureRemoteCursorStyle = (cursor) => {
+    const safeId = String(cursor.userId || '').replace(/[^a-zA-Z0-9_-]/g, '')
+    if (!safeId) return
+    const styleId = `skj-remote-style-${safeId}`
+    const color = cursor.color || '#4d8df0'
+    const label = String(cursor.username || 'Collaborateur').replace(/["\\\n\r]/g, '')
+    let style = document.getElementById(styleId)
+    if (!style) {
+      style = document.createElement('style')
+      style.id = styleId
+      document.head.appendChild(style)
+    }
+    const css = `
+      .remote-user-${safeId} {
+        box-shadow: inset 2px 0 0 ${color} !important;
+        position: relative;
       }
-      
-      // Update decorations
-      if (editorRef.current && monacoRef.current) {
-        const monaco = monacoRef.current;
-        const newDecorations = [];
-        const colors = ['#f56565', '#ed8936', '#ecc94b', '#48bb78', '#38b2ac', '#4299e1', '#667eea', '#9f7aea', '#ed64a6'];
-        
-        let i = 0;
-        for (const [userId, cursor] of remoteCursorsRef.current.entries()) {
-          const color = colors[i % colors.length];
-          const className = `remote-cursor-${userId}`;
-          
-          // Inject dynamic CSS class if not exists
-          if (!document.getElementById(className)) {
-            const style = document.createElement('style');
-            style.id = className;
-            style.innerHTML = `
-              .${className} {
-                position: absolute;
-                height: 1.5em;
-                border-left: 2px solid ${color};
-                z-index: 10;
-                pointer-events: none;
-              }
-              .${className}::after {
-                content: '${cursor.username || 'User'}';
-                position: absolute;
-                top: -16px;
-                left: 0px;
-                background-color: ${color};
-                color: white;
-                font-size: 10px;
-                padding: 2px 6px;
-                border-radius: 4px 4px 4px 0;
-                white-space: nowrap;
-                opacity: 0.9;
-                pointer-events: none;
-              }
-            `;
-            document.head.appendChild(style);
-          }
-          
-          newDecorations.push({
+      .remote-user-${safeId}::before {
+        content: "${label}";
+        position: absolute;
+        left: 0;
+        top: -15px;
+        z-index: 30;
+        padding: 0 5px;
+        height: 15px;
+        line-height: 15px;
+        border-radius: 3px 3px 3px 0;
+        background: ${color};
+        color: #ffffff;
+        font-size: 10px;
+        font-weight: 600;
+        white-space: nowrap;
+        pointer-events: none;
+        opacity: 0.95;
+      }
+      .remote-sel-${safeId} {
+        background: ${color}38 !important;
+      }
+    `
+    if (style.textContent !== css) style.textContent = css
+  }
+
+  applyRemoteCursorsRef.current = () => {
+    const editor = editorRef.current
+    const monaco = monacoRef.current
+    if (!editor || !monaco) return
+    const currentPath = String(activeTabRef.current || '').replace(/\\/g, '/')
+    let cursors = []
+    try {
+      cursors = collaborationService.getRemoteCursors()
+    } catch {
+      cursors = []
+    }
+    const decorations = []
+    for (const cursor of cursors) {
+      const cursorPath = String(cursor.path || '').replace(/\\/g, '/')
+      if (!currentPath || cursorPath !== currentPath) continue
+      const pos = cursor.position || {}
+      const line = Math.max(1, Number(pos.lineNumber) || 1)
+      const col = Math.max(1, Number(pos.column) || 1)
+      const safeId = String(cursor.userId || '').replace(/[^a-zA-Z0-9_-]/g, '')
+      if (!safeId) continue
+      try {
+        ensureRemoteCursorStyle(cursor)
+      } catch {
+        // Ignore.
+      }
+      // Sélection distante (plage surlignée).
+      const sel = cursor.selection
+      if (
+        sel &&
+        (sel.startLineNumber !== sel.endLineNumber || sel.startColumn !== sel.endColumn)
+      ) {
+        try {
+          decorations.push({
             range: new monaco.Range(
-              cursor.position.lineNumber,
-              cursor.position.column,
-              cursor.position.lineNumber,
-              cursor.position.column
+              Math.max(1, sel.startLineNumber || 1),
+              Math.max(1, sel.startColumn || 1),
+              Math.max(1, sel.endLineNumber || 1),
+              Math.max(1, sel.endColumn || 1)
             ),
             options: {
-              beforeContentClassName: className,
-              stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges
-            }
-          });
-          i++;
+              className: `remote-sel-${safeId}`,
+              stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+            },
+          })
+        } catch {
+          // Ignore.
         }
-        
-        oldDecorationsRef.current = editorRef.current.deltaDecorations(
-          oldDecorationsRef.current,
-          newDecorations
-        );
       }
-    });
+      // Ligne + étiquette du curseur distant.
+      try {
+        decorations.push({
+          range: new monaco.Range(line, 1, line, 1),
+          options: {
+            isWholeLine: true,
+            className: `remote-user-${safeId}`,
+            stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+          },
+        })
+      } catch {
+        // Ignore.
+      }
+    }
+    try {
+      oldDecorationsRef.current = editor.deltaDecorations(oldDecorationsRef.current, decorations)
+    } catch {
+      // Ignore.
+    }
+  }
 
+  useEffect(() => {
+    const apply = () => applyRemoteCursorsRef.current?.()
+    const unsubCursors = collaborationService.onChange('remote-cursors', apply)
+    const unsubRoom = collaborationService.onChange('room', apply)
+    applyRemoteCursorsRef.current?.()
     return () => {
-      unsub();
-    };
-  }, [activeTab]);
+      unsubCursors()
+      unsubRoom()
+    }
+  }, [activeTab, monacoReady])
 
   if (!activeFile) {
     return (
@@ -714,6 +883,16 @@ export default function EditorPane({ activeTab, tabs, onChange, onCursorChange, 
               title={isMarkdownFile ? 'Aperçu Markdown côte à côte' : 'Aperçu HTML intégré'}
             >
               <Icon name="eye" size={13} strokeWidth={1.5} /> Aperçu
+            </button>
+          )}
+          {projectRoot && (
+            <button
+              type="button"
+              className={`editor-bar-btn ${blameEnabled ? 'active' : ''}`}
+              onClick={() => setBlameEnabled((v) => !v)}
+              title="Afficher / masquer le blame Git inline (auteur, date, commit)"
+            >
+              <Icon name="history" size={13} strokeWidth={1.5} /> Blame
             </button>
           )}
         </div>

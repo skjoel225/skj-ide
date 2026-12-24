@@ -39,6 +39,7 @@ export default function StartCenter({
   onUseTemplate,
   onCloneRepo,
   onNewTerminal,
+  onOpenWorkspaces,
 }) {
   const [cloneOpen, setCloneOpen] = useState(false)
   const [cloneUrl, setCloneUrl] = useState('')
@@ -130,6 +131,12 @@ export default function StartCenter({
                 <button type="button" className="start-action" onClick={onNewTerminal}>
                   <Icon name="terminal" size={15} strokeWidth={1.5} />
                   <span>Nouveau terminal</span>
+                </button>
+              )}
+              {typeof onOpenWorkspaces === 'function' && (
+                <button type="button" className="start-action" onClick={onOpenWorkspaces}>
+                  <Icon name="files" size={15} strokeWidth={1.5} />
+                  <span>Espaces de travail…</span>
                 </button>
               )}
             </div>

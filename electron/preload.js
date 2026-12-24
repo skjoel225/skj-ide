@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     openPath: (path) => ipcRenderer.invoke('shell:openPath', path),
     openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
     showItemInFolder: (path) => ipcRenderer.invoke('shell:showItemInFolder', path),
+    openCredentialManager: () => ipcRenderer.invoke('shell:openCredentialManager'),
   },
 
   // Chemins réels des fichiers déposés depuis Windows (drag & drop).
@@ -44,6 +45,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // ─── Notifications système ────────────────────────────────────────
   notifications: {
     show: (payload) => ipcRenderer.invoke('notifications:show', payload),
+  },
+
+  // ─── Collaboration (lien d'invitation skj-ide://join/CODE) ────────
+  collab: {
+    onJoinLink: (cb) => {
+      const handler = (_event, url) => cb(url)
+      ipcRenderer.on('collab:join-link', handler)
+      return () => ipcRenderer.removeListener('collab:join-link', handler)
+    },
   },
 
   // ─── Clipboard ─────────────────────────────────────────────────
@@ -138,6 +148,31 @@ contextBridge.exposeInMainWorld('electronAPI', {
     push: (projectRoot) => ipcRenderer.invoke('git:push', projectRoot),
     fetch: (projectRoot) => ipcRenderer.invoke('git:fetch', projectRoot),
     clone: (url, parentDir) => ipcRenderer.invoke('git:clone', url, parentDir),
+    stagePatch: (projectRoot, patch, options) => ipcRenderer.invoke('git:stagePatch', projectRoot, patch, options),
+    graph: (projectRoot, limit) => ipcRenderer.invoke('git:graph', projectRoot, limit),
+    tags: (projectRoot) => ipcRenderer.invoke('git:tags', projectRoot),
+    createTag: (projectRoot, name) => ipcRenderer.invoke('git:createTag', projectRoot, name),
+    deleteTag: (projectRoot, name) => ipcRenderer.invoke('git:deleteTag', projectRoot, name),
+    stashPush: (projectRoot, message) => ipcRenderer.invoke('git:stashPush', projectRoot, message),
+    stashList: (projectRoot) => ipcRenderer.invoke('git:stashList', projectRoot),
+    stashPop: (projectRoot, ref) => ipcRenderer.invoke('git:stashPop', projectRoot, ref),
+    stashDrop: (projectRoot, ref) => ipcRenderer.invoke('git:stashDrop', projectRoot, ref),
+    resolveConflict: (projectRoot, filePath, strategy) => ipcRenderer.invoke('git:resolveConflict', projectRoot, filePath, strategy),
+    blame: (projectRoot, filePath) => ipcRenderer.invoke('git:blame', projectRoot, filePath),
+    githubRepo: (projectRoot) => ipcRenderer.invoke('git:githubRepo', projectRoot),
+  },
+
+  // ─── GitHub (issues & pull requests publiques) ────────────────────
+  github: {
+    list: (projectRoot) => ipcRenderer.invoke('github:list', projectRoot),
+  },
+
+  // ─── Historique local des fichiers (instantanés) ──────────────────
+  history: {
+    record: (filePath, content) => ipcRenderer.invoke('history:record', filePath, content),
+    list: (filePath) => ipcRenderer.invoke('history:list', filePath),
+    read: (filePath, id) => ipcRenderer.invoke('history:read', filePath, id),
+    clear: (filePath) => ipcRenderer.invoke('history:clear', filePath),
   },
 
   // ─── Formatter ────────────────────────────────────────────────────

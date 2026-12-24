@@ -4,6 +4,7 @@ import ProblemsPanel from './ProblemsPanel'
 import ErrorExplainerPanel from './ErrorExplainerPanel'
 import Icon from '../common/Icon'
 import { terminalService } from '../../services/terminalService'
+import { collaborationService } from '../../services/collaborationService'
 import { settingsService } from '../../services/settingsService'
 import { toastService } from '../../services/toastService'
 import { notifyDesktop } from '../../services/notificationService'
@@ -111,8 +112,20 @@ export default function TerminalTabs({
 
   const activeViewRef = useRef(activeView)
   activeViewRef.current = activeView
+  const activeTerminalRef = useRef(activeTerminal)
+  activeTerminalRef.current = activeTerminal
   const terminalsRef = useRef(terminals)
   terminalsRef.current = terminals
+
+  // Partage du terminal actif avec les collaborateurs (lecture seule).
+  useEffect(() => {
+    const off = terminalService.onData((id, data) => {
+      if (!collaborationService.terminalSharing || !collaborationService.roomId) return
+      if (id !== activeTerminalRef.current) return
+      collaborationService.sendTerminalData(id, data)
+    })
+    return off
+  }, [])
   const profilesRef = useRef(profiles)
   profilesRef.current = profiles
   const taskTitlesRef = useRef(new Map())

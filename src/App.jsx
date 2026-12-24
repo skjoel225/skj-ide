@@ -16,6 +16,11 @@ import PermissionsModal from './components/Collaboration/PermissionsModal'
 import UpdateNotification from './components/Updater/UpdateNotification'
 import StartCenter from './components/Start/StartCenter'
 import WhatsNewModal from './components/WhatsNew/WhatsNewModal'
+import LocalHistoryModal from './components/Editor/LocalHistoryModal'
+import WorkspacesModal from './components/Workspaces/WorkspacesModal'
+import GitHubModal from './components/GitHub/GitHubModal'
+import SkjCodeHistoryModal from './components/SkjCode/SkjCodeHistoryModal'
+import { getWorkspaces, saveWorkspace, deleteWorkspace } from './services/workspaceService'
 import Icon from './components/common/Icon'
 import ToastContainer from './components/common/ToastContainer'
 import { applyTemplate } from './services/templateService'
@@ -124,6 +129,11 @@ export default function App() {
   const [showMigrationModal, setShowMigrationModal] = useState(true)
   const [showSettings, setShowSettings] = useState(false)
   const [showWhatsNew, setShowWhatsNew] = useState(false)
+  const [showGitHub, setShowGitHub] = useState(false)
+  const [showWorkspaces, setShowWorkspaces] = useState(false)
+  const [localHistoryPath, setLocalHistoryPath] = useState(null)
+  const [showSkjHistory, setShowSkjHistory] = useState(false)
+  const [workspaces, setWorkspaces] = useState(() => getWorkspaces())
   const [isCommandPaletteVisible, setIsCommandPaletteVisible] = useState(false)
   const [settings, setSettings] = useState(() => settingsService.getAll())
   const [problems, setProblems] = useState([])
@@ -185,6 +195,27 @@ export default function App() {
   }, [])
 
   useEffect(() => settingsService.onChange(setSettings), [])
+
+  // Collaboration : notifications de session + lien d'invitation skj-ide://join/CODE
+  useEffect(() => {
+    const unsubNotice = collaborationService.onChange('collab-notice', (notice) => {
+      if (!notice) return
+      toastService[notice.type === 'error' ? 'error' : 'info']('Collaboration', notice.message || '')
+    })
+    let offLink = null
+    try {
+      offLink = window.electronAPI?.collab?.onJoinLink?.((url) => {
+        const match = /join\/([A-Za-z0-9]{6,12})/i.exec(String(url || ''))
+        if (match) setCollabModal({ type: 'join', code: match[1].toUpperCase() })
+      })
+    } catch {
+      // Ignore.
+    }
+    return () => {
+      unsubNotice()
+      if (typeof offLink === 'function') offLink()
+    }
+  }, [])
 
   // Monaco diagnostics (Problems panel).
   useEffect(() => {
@@ -361,6 +392,68 @@ export default function App() {
       // Ignore.
     }
   }, [settings.uiZoom])
+
+  // GitHub, historique local et restauration d'instantanés.
+  useEffect(() => {
+    const onShowGithub = () => setShowGitHub(true)
+    const onShowSkjHistory = () => setShowSkjHistory(true)
+    const onSendContext = () => {
+      const p = latest.current.activeTab
+      if (!p || p.startsWith('extension:') || p.startsWith('compare:')) {
+        toastService.info('SKJ Code', "Aucun fichier actif à envoyer.", { duration: 1800 })
+        return
+      }
+      const c = latest.current.cursorPosition
+      window.dispatchEvent(new CustomEvent('skj:send-to-skjcode', {
+        detail: { text: `Contexte : fichier ${p}${c ? `, ligne ${c.lineNumber}, colonne ${c.column}` : ''}. Tiens-en compte pour la suite.` },
+      }))
+    }
+    const onHistoryRestore = (e) => {
+      const { filePath, content } = e.detail || {}
+      if (!filePath || typeof content !== 'string') return
+      setTabs(prev => prev.map(t => (
+        t.path === filePath ? { ...t, content, isDirty: content !== t.originalContent } : t
+      )))
+      setActiveTab(filePath)
+      try { editorService.setContent(content) } catch { /* ignore */ }
+      toastService.info('Instantané restauré', `${basename(filePath)} — non enregistré. Ctrl+S pour sauvegarder.`, { duration: 4200 })
+    }
+    const onHistoryCompare = (e) => {
+      const { filePath, content, time } = e.detail || {}
+      if (!filePath || typeof content !== 'string') return
+      const active = (latest.current.tabs || []).find(t => t.path === filePath)
+      const rightContent = active ? (active.content ?? '') : ''
+      const tabPath = `compare:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`
+      const label = new Date(time || Date.now()).toLocaleString('fr-FR')
+      setTabs(prev => [...prev, {
+        path: tabPath,
+        type: 'compare',
+        isDirty: false,
+        name: `Comparer : instantané ↔ ${basename(filePath)}`,
+        compare: {
+          leftPath: filePath,
+          rightPath: filePath,
+          leftLabel: `Instantané ${label}`,
+          rightLabel: `${basename(filePath)} (actuel)`,
+          leftContent: content,
+          rightContent,
+        },
+      }])
+      setActiveTab(tabPath)
+    }
+    window.addEventListener('skj:show-github', onShowGithub)
+    window.addEventListener('skj:show-skjcode-history', onShowSkjHistory)
+    window.addEventListener('skj:skjcode-send-context', onSendContext)
+    window.addEventListener('skj:history:restore', onHistoryRestore)
+    window.addEventListener('skj:history:compare', onHistoryCompare)
+    return () => {
+      window.removeEventListener('skj:show-github', onShowGithub)
+      window.removeEventListener('skj:show-skjcode-history', onShowSkjHistory)
+      window.removeEventListener('skj:skjcode-send-context', onSendContext)
+      window.removeEventListener('skj:history:restore', onHistoryRestore)
+      window.removeEventListener('skj:history:compare', onHistoryCompare)
+    }
+  }, [])
 
   // Fenêtre « Quoi de neuf » : une seule fois par version, après la migration.
   useEffect(() => {
@@ -705,6 +798,8 @@ export default function App() {
           ? { ...t, content, isDirty: false, originalContent: content }
           : t
       ))
+      // Historique local : instantané enregistré à chaque sauvegarde.
+      try { window.electronAPI?.history?.record?.(filePath, content) } catch { /* ignore */ }
       // Toast discret uniquement pour une sauvegarde manuelle (Ctrl+S / menu).
       if (!path) {
         toastService.success('Fichier enregistré', basename(filePath), { duration: 1600 })
@@ -1119,6 +1214,83 @@ export default function App() {
     setTimeout(() => window.dispatchEvent(new Event('skj:terminal:new')), 40)
   }, [])
 
+  // ─── Espaces de travail enregistrés ────────────────────────────────
+  const handleSaveWorkspace = useCallback(() => {
+    const folders = workspaceFolders.length
+      ? workspaceFolders.map(f => f.path)
+      : projectRoot ? [projectRoot] : []
+    if (folders.length === 0) {
+      toastService.info('Espaces de travail', "Ouvrez d'abord un dossier.")
+      return
+    }
+    const defaultName = projectName || basename(folders[0]) || 'Espace de travail'
+    const name = window.prompt("Nom de l'espace de travail :", defaultName)
+    if (!name || !name.trim()) return
+    const layout = {
+      sidebarWidth,
+      chatWidth,
+      terminalHeight,
+      isSidebarOpen,
+      isChatOpen,
+      isTerminalOpen,
+      activeActivity,
+      uiDensity: settingsService.get('uiDensity') || 'comfortable',
+    }
+    const ws = saveWorkspace({ name: name.trim(), folders, layout })
+    if (ws) {
+      setWorkspaces(getWorkspaces())
+      toastService.success('Espace de travail enregistré', ws.name)
+    }
+  }, [workspaceFolders, projectRoot, projectName, sidebarWidth, chatWidth, terminalHeight, isSidebarOpen, isChatOpen, isTerminalOpen, activeActivity])
+
+  const handleOpenWorkspace = useCallback(async (ws) => {
+    if (!ws) return
+    setShowWorkspaces(false)
+    const layout = ws.layout || {}
+    if (typeof layout.sidebarWidth === 'number') {
+      setSidebarWidth(layout.sidebarWidth)
+      writeStored('skj.sidebarWidth', layout.sidebarWidth)
+    }
+    if (typeof layout.chatWidth === 'number') {
+      setChatWidth(layout.chatWidth)
+      writeStored('skj.chatWidth', layout.chatWidth)
+    }
+    if (typeof layout.terminalHeight === 'number') {
+      setTerminalHeight(layout.terminalHeight)
+      writeStored('skj.terminalHeight', layout.terminalHeight)
+    }
+    if (typeof layout.isSidebarOpen === 'boolean') setIsSidebarOpen(layout.isSidebarOpen)
+    if (typeof layout.isChatOpen === 'boolean') setIsChatOpen(layout.isChatOpen)
+    if (typeof layout.isTerminalOpen === 'boolean') setIsTerminalOpen(layout.isTerminalOpen)
+    if (layout.activeActivity) setActiveActivity(layout.activeActivity)
+    if (layout.uiDensity) settingsService.set('uiDensity', layout.uiDensity)
+
+    const folders = (ws.folders || []).filter(Boolean)
+    if (folders.length === 0) {
+      toastService.info('Espace de travail', 'Aucun dossier dans cet espace.')
+      return
+    }
+    await handleOpenFolder(folders[0])
+    for (const folder of folders.slice(1)) {
+      try {
+        const tree = await fileService.readDir(folder)
+        setWorkspaceFolders(prev =>
+          prev.some(f => f.path.toLowerCase() === folder.toLowerCase())
+            ? prev
+            : [...prev, { path: folder, name: basename(folder), tree }]
+        )
+        await fileService.watchDir(folder)
+      } catch {
+        // Dossier absent : ignoré.
+      }
+    }
+    toastService.success('Espace de travail ouvert', ws.name)
+  }, [handleOpenFolder])
+
+  const handleDeleteWorkspace = useCallback((id) => {
+    setWorkspaces(deleteWorkspace(id))
+  }, [])
+
   // ─── Glisser-déposer de fichiers depuis Windows ───────────────────
   const handleAppDragEnter = useCallback((e) => {
     if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return
@@ -1405,6 +1577,22 @@ export default function App() {
         toastService.error('SKJ Code indisponible', "Ouvrez d'abord un dossier de projet.")
         return
       }
+      // Historique local des demandes envoyées à SKJ Code (titre automatique).
+      try {
+        const raw = JSON.parse(localStorage.getItem('skj.skjcode.history') || '[]')
+        const list = Array.isArray(raw) ? raw : []
+        const title = text.replace(/\s+/g, ' ').trim().slice(0, 70)
+        list.unshift({
+          id: `skjp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          text: text.slice(0, 2500),
+          title,
+          customTitle: '',
+          time: Date.now(),
+        })
+        localStorage.setItem('skj.skjcode.history', JSON.stringify(list.slice(0, 40)))
+      } catch {
+        // Ignore.
+      }
       setIsChatOpen(true)
       setTimeout(() => {
         terminalService.input('skjcode-panel', text)
@@ -1468,6 +1656,16 @@ export default function App() {
     tabs,
     openCompareFiles,
     handleCloneRepo,
+    handleSaveWorkspace,
+    openWorkspaces: () => setShowWorkspaces(true),
+    openLocalHistory: () => {
+      const p = latest.current.activeTab
+      if (!p || p.startsWith('extension:') || p.startsWith('compare:')) {
+        toastService.info('Historique local', 'Aucun fichier actif.', { duration: 1800 })
+        return
+      }
+      setLocalHistoryPath(p)
+    },
     handleSave,
     handleSaveAs,
     handleSaveAll,
@@ -1552,6 +1750,11 @@ export default function App() {
       ['editor.zoomReset', () => settingsService.set('fontSize', 14), { title: 'Reset Zoom', category: 'Éditeur', keybinding: 'ctrl+0' }],
       ['editor.togglePreview', () => window.dispatchEvent(new Event('skj:toggle-preview')), { title: 'Aperçu côte à côte (Markdown / HTML)', category: 'Éditeur', keybinding: 'ctrl+k v', when: 'hasActiveTab' }],
       ['editor.toggleOutline', () => window.dispatchEvent(new Event('skj:toggle-outline')), { title: 'Plan du fichier (symboles)', category: 'Éditeur', when: 'hasActiveTab' }],
+      ['file.localHistory', () => latest.current.openLocalHistory(), { title: 'Historique local du fichier', category: 'Fichier', when: 'hasActiveTab' }],
+      ['workspace.save', () => latest.current.handleSaveWorkspace(), { title: "Enregistrer l'espace de travail actuel", category: 'Espaces de travail' }],
+      ['workspace.open', () => latest.current.openWorkspaces(), { title: 'Gérer les espaces de travail...', category: 'Espaces de travail' }],
+      ['github.show', () => window.dispatchEvent(new Event('skj:show-github')), { title: 'GitHub : Issues et Pull Requests', category: 'Git' }],
+      ['skjcode.history', () => setShowSkjHistory(true), { title: 'SKJ Code : historique des demandes', category: 'SKJ Code' }],
       ['file.compare', async () => {
         const current = latest.current.activeTab
         const left = current && !current.startsWith('extension:') && !current.startsWith('compare:')
@@ -1974,6 +2177,7 @@ export default function App() {
                   onUseTemplate={handleUseTemplate}
                   onCloneRepo={handleCloneRepo}
                   onNewTerminal={handleNewTerminalFromStart}
+                  onOpenWorkspaces={() => setShowWorkspaces(true)}
                 />
               )}
             </div>
@@ -2161,6 +2365,30 @@ export default function App() {
         />
       )}
 
+      {showGitHub && (
+        <GitHubModal projectRoot={projectRoot} onClose={() => setShowGitHub(false)} />
+      )}
+      {showWorkspaces && (
+        <WorkspacesModal
+          workspaces={workspaces}
+          projectRoot={projectRoot}
+          onOpen={handleOpenWorkspace}
+          onDelete={handleDeleteWorkspace}
+          onSaveCurrent={handleSaveWorkspace}
+          onClose={() => setShowWorkspaces(false)}
+        />
+      )}
+      {localHistoryPath && (
+        <LocalHistoryModal
+          projectRoot={projectRoot}
+          filePath={localHistoryPath}
+          onClose={() => setLocalHistoryPath(null)}
+        />
+      )}
+      {showSkjHistory && (
+        <SkjCodeHistoryModal onClose={() => setShowSkjHistory(false)} />
+      )}
+
       <WhatsNewModal
         isOpen={showWhatsNew}
         onClose={() => {
@@ -2205,6 +2433,7 @@ export default function App() {
         <CollaborationModal 
           type={collabModal.type}
           code={collabModal.code}
+          initialCode={collabModal.code}
           onClose={() => setCollabModal(null)}
           onJoin={handleCollabJoin}
           onCreate={handleCollabCreate}

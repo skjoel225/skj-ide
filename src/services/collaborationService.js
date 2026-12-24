@@ -1,6 +1,13 @@
 import { io } from 'socket.io-client';
 import { fileService } from './fileService';
 
+const CURSOR_COLORS = ['#e06c75', '#58b98a', '#d9a441', '#c586c0', '#56b6c2', '#d97757', '#8fbaff', '#e2b33d'];
+const SELF_CURSOR_COLOR = '#4d8df0';
+
+function normalizeCollabPath(p) {
+  return String(p || '').replace(/\\/g, '/');
+}
+
 class CollaborationService {
   constructor() {
     this.socket = null;
@@ -12,6 +19,14 @@ class CollaborationService {
     this.guests = new Map(); // guestId -> { username, permission: 'read' | 'write' }
     this.username = '';
     this.isConnected = false;
+
+    // Présence, curseurs distants, chat et terminal partagé.
+    this.peers = new Map(); // userId -> { userId, username, color }
+    this.userColors = new Map();
+    this.remoteCursors = new Map(); // userId -> { userId, username, color, path, position, selection, updatedAt }
+    this.chatMessages = [];
+    this.sharedTerminal = { text: '', from: '', userId: '', updatedAt: 0 };
+    this.terminalSharing = false;
     
     // WebRTC Peer Connections mapping: guestId -> RTCPeerConnection
     this.peerConnections = new Map();
@@ -51,25 +66,31 @@ class CollaborationService {
     });
 
     this.socket.on('guest-joined', (data) => {
-      console.log('Guest joined:', data.username);
+      if (!data || !data.guestId || data.guestId === this.socket?.id) return;
       if (this.isHost) {
         this.guests.set(data.guestId, { username: data.username, permission: 'read' });
         this.emitChange('guests-updated', Array.from(this.guests.entries()));
       }
+      this._registerPeer(data.guestId, data.username || 'Invité');
+      this.emitChange('participants', this.getParticipants());
       this.emitChange('guest-joined', data);
     });
 
     this.socket.on('guest-left', (data) => {
-      console.log('Guest left:', data.guestId);
+      const id = data && data.guestId;
       if (this.isHost) {
-        this.guests.delete(data.guestId);
+        this.guests.delete(id);
         this.emitChange('guests-updated', Array.from(this.guests.entries()));
       }
-      this.emitChange('guest-left', data.guestId);
+      this.peers.delete(id);
+      this.remoteCursors.delete(id);
+      this.emitChange('participants', this.getParticipants());
+      this.emitChange('remote-cursors', this.getRemoteCursors());
+      this.emitChange('guest-left', id);
     });
 
     this.socket.on('host-disconnected', () => {
-      alert('The host has disconnected. Collaboration session ended.');
+      this.emitChange('collab-notice', { type: 'error', message: "L'hôte a quitté la session de collaboration." });
       this.leaveRoom();
     });
 
@@ -160,7 +181,7 @@ class CollaborationService {
     });
 
     this.socket.on('cursor-update', (data) => {
-      this.emitChange('cursor-update', data);
+      this._handleRelay(data);
     });
 
     // --- WebRTC Relays ---
@@ -282,8 +303,11 @@ class CollaborationService {
       this.isHost = true;
       this.roomId = code;
       this.guests.clear();
+      this._resetCollabState();
       window.collaborationRoot = projectRoot;
       this.emitChange('status', 'hosting');
+      this.emitChange('room', { roomId: code, isHost: true, username: this.username });
+      this.emitChange('participants', this.getParticipants());
       return code;
     }
     return null;
@@ -298,7 +322,10 @@ class CollaborationService {
     if (response && response.success) {
       this.isHost = false;
       this.roomId = code;
+      this._resetCollabState();
       this.emitChange('status', 'joined');
+      this.emitChange('room', { roomId: code, isHost: false, username: this.username });
+      this.emitChange('participants', this.getParticipants());
       return true;
     }
     return false;
@@ -311,8 +338,177 @@ class CollaborationService {
     }
     this.isHost = false;
     this.roomId = null;
+    this.username = '';
     window.collaborationRoot = null;
+    this._resetCollabState();
     this.emitChange('status', 'idle');
+    this.emitChange('room', null);
+  }
+
+  _resetCollabState() {
+    this.peers.clear();
+    this.remoteCursors.clear();
+    this.chatMessages = [];
+    this.sharedTerminal = { text: '', from: '', userId: '', updatedAt: 0 };
+    this.terminalSharing = false;
+    this.guests.clear();
+    this.emitChange('remote-cursors', []);
+    this.emitChange('participants', this.getParticipants());
+    this.emitChange('shared-terminal', this.sharedTerminal);
+    this.emitChange('terminal-sharing', false);
+  }
+
+  // ─── Présence, curseurs, chat & terminal partagé ────────────────────
+  colorFor(userId) {
+    if (!userId) return CURSOR_COLORS[0];
+    if (userId === this.socket?.id) return SELF_CURSOR_COLOR;
+    if (!this.userColors.has(userId)) {
+      const index = this.userColors.size % CURSOR_COLORS.length;
+      this.userColors.set(userId, CURSOR_COLORS[index]);
+    }
+    return this.userColors.get(userId);
+  }
+
+  _registerPeer(userId, username, color) {
+    if (!userId) return;
+    if (this.socket && userId === this.socket.id) return;
+    const existing = this.peers.get(userId) || {};
+    this.peers.set(userId, {
+      userId,
+      username: username || existing.username || 'Collaborateur',
+      color: color || existing.color || this.colorFor(userId),
+    });
+  }
+
+  getParticipants() {
+    const list = [
+      {
+        userId: 'self',
+        username: this.username || 'Moi',
+        color: SELF_CURSOR_COLOR,
+        isSelf: true,
+        isHost: this.isHost,
+      },
+    ];
+    for (const peer of this.peers.values()) list.push({ ...peer, isSelf: false });
+    // Inclure les invités connus de l'hôte même sans curseur encore reçu.
+    if (this.isHost) {
+      for (const [guestId, guest] of this.guests.entries()) {
+        if (!list.some((p) => p.userId === guestId)) {
+          list.push({
+            userId: guestId,
+            username: guest.username || 'Invité',
+            color: this.colorFor(guestId),
+            isSelf: false,
+            permission: guest.permission,
+          });
+        }
+      }
+    }
+    return list;
+  }
+
+  getRemoteCursors() {
+    return Array.from(this.remoteCursors.values());
+  }
+
+  getChatMessages() {
+    return this.chatMessages.slice();
+  }
+
+  getSharedTerminal() {
+    return this.sharedTerminal;
+  }
+
+  _handleRelay(data) {
+    if (!data) return;
+    const userId = data.userId;
+    if (!userId) return;
+
+    if (data.kind === 'chat') {
+      const text = String(data.text || '').trim().slice(0, 2000);
+      if (!text) return;
+      const message = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        userId,
+        username: data.username || 'Collaborateur',
+        color: this.colorFor(userId),
+        text,
+        time: Number(data.time) || Date.now(),
+        isSelf: false,
+      };
+      this.chatMessages = [...this.chatMessages.slice(-149), message];
+      this._registerPeer(userId, message.username, message.color);
+      this.emitChange('chat-message', message);
+      this.emitChange('participants', this.getParticipants());
+      return;
+    }
+
+    if (data.kind === 'terminal-data') {
+      const chunk = String(data.data || '');
+      if (!chunk) return;
+      const username = data.username || 'Collaborateur';
+      this.sharedTerminal = {
+        text: (this.sharedTerminal.text + chunk).slice(-120000),
+        from: username,
+        userId,
+        updatedAt: Date.now(),
+      };
+      this._registerPeer(userId, username, data.color);
+      this.emitChange('shared-terminal', this.sharedTerminal);
+      this.emitChange('participants', this.getParticipants());
+      return;
+    }
+
+    // Mise à jour de curseur (position + sélection dans le fichier).
+    if (!data.path || !data.position) return;
+    const cursor = {
+      userId,
+      username: data.username || 'Collaborateur',
+      color: this.colorFor(userId),
+      path: normalizeCollabPath(data.path),
+      position: {
+        lineNumber: Number(data.position.lineNumber) || 1,
+        column: Number(data.position.column) || 1,
+      },
+      selection: data.selection || null,
+      updatedAt: Date.now(),
+    };
+    this.remoteCursors.set(userId, cursor);
+    this._registerPeer(userId, cursor.username, cursor.color);
+    this.emitChange('remote-cursors', this.getRemoteCursors());
+    this.emitChange('participants', this.getParticipants());
+  }
+
+  sendChatMessage(text) {
+    const clean = String(text || '').trim().slice(0, 2000);
+    if (!clean || !this.socket || !this.roomId) return null;
+    const time = Date.now();
+    const message = {
+      id: `${time}-${Math.random().toString(36).slice(2, 7)}`,
+      userId: this.socket.id || 'self',
+      username: this.username || 'Moi',
+      color: SELF_CURSOR_COLOR,
+      text: clean,
+      time,
+      isSelf: true,
+    };
+    this.chatMessages = [...this.chatMessages.slice(-149), message];
+    this.emitChange('chat-message', message);
+    this.socket.emit('cursor-move', { kind: 'chat', text: clean, time });
+    return message;
+  }
+
+  sendTerminalData(terminalId, data) {
+    if (!this.terminalSharing || !this.socket || !this.roomId || !data) return;
+    const chunk = String(data).slice(0, 4000);
+    if (!chunk) return;
+    this.socket.emit('cursor-move', { kind: 'terminal-data', terminalId, data: chunk });
+  }
+
+  setTerminalSharing(enabled) {
+    this.terminalSharing = !!enabled;
+    this.emitChange('terminal-sharing', this.terminalSharing);
   }
 
   // --- API for Guest File Service ---
@@ -348,9 +544,14 @@ class CollaborationService {
     });
   }
 
-  sendCursorMove(path, position) {
-    if (this.socket && this.roomId) {
-      this.socket.emit('cursor-move', { path, position });
+  sendCursorMove(path, position, selection = null) {
+    if (this.socket && this.roomId && path && position) {
+      this.socket.emit('cursor-move', {
+        kind: 'cursor',
+        path: normalizeCollabPath(path),
+        position,
+        selection,
+      });
     }
   }
 

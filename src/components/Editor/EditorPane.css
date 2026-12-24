@@ -439,3 +439,14 @@ kbd {
   text-align: left;
 }
 .md-preview th { background: var(--bg-raised); }
+
+/* Blame Git inline */
+.skj-blame-inline {
+  color: var(--text-muted) !important;
+  font-style: italic;
+  font-size: 11px;
+  opacity: 0.8;
+  margin-left: 18px;
+  pointer-events: none;
+  white-space: nowrap;
+}

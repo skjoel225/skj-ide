@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react'
 import AudioPanel from '../Collaboration/AudioPanel'
+import CollabPanel from '../Collaboration/CollabPanel'
 import BrandMark from '../common/BrandMark'
 import Icon from '../common/Icon'
 import './TitleBar.css'
@@ -257,6 +258,7 @@ export default function TitleBar({
         </button>
       </div>
 
+      <CollabPanel />
       <AudioPanel />
       
       <div className="titlebar-controls">
