@@ -43,15 +43,12 @@ export default function CollaborationModal({ type, code, initialCode, onClose, o
       >
         {type === 'create-prompt' ? (
           <>
-            <h2 className="dialog-title">Créer une session de collaboration</h2>
-            <p className="dialog-message">
-              Entrez votre nom avant de créer la session :
-            </p>
+            <h2 className="dialog-title">Créer une session</h2>
             <div className="dialog-input-group" style={{ marginTop: '15px', marginBottom: '15px' }}>
               <input
                 className="dialog-input"
                 type="text"
-                placeholder="ex. Alice"
+                placeholder="Votre nom"
                 value={username}
                 onChange={e => setUsername(e.target.value)}
                 autoFocus
@@ -72,10 +69,8 @@ export default function CollaborationModal({ type, code, initialCode, onClose, o
         ) : type === 'create-success' ? (
           <>
             <h2 className="dialog-title">Session créée</h2>
-            <p className="dialog-message">
-              Partagez ce code (ou le lien d’invitation) avec vos collaborateurs :
-            </p>
-            <div style={{ padding: '14px', background: 'var(--bg-deeper, var(--bg-deep))', borderRadius: '6px', textAlign: 'center', marginTop: '14px', marginBottom: '10px' }}>
+            <p className="dialog-message">Code d’invitation :</p>
+            <div style={{ padding: '14px', background: 'var(--bg-deeper, var(--bg-deep))', borderRadius: '6px', textAlign: 'center', marginTop: '12px', marginBottom: '10px' }}>
               <strong style={{ fontSize: '24px', letterSpacing: '2px', color: 'var(--text-accent)' }}>{code}</strong>
             </div>
             <div style={{ display: 'flex', gap: '8px', marginBottom: '10px', flexWrap: 'wrap' }}>
@@ -86,11 +81,6 @@ export default function CollaborationModal({ type, code, initialCode, onClose, o
                 {copied === 'link' ? 'Lien copié ✓' : "Copier le lien d'invitation"}
               </button>
             </div>
-            <p className="dialog-message" style={{ fontSize: '12px', marginTop: 0, marginBottom: 10 }}>
-              Les invités voient votre dossier, votre terminal et votre agent SKJ Code en direct. Ils peuvent écrire dans
-              votre terminal et votre agent (exécuté avec votre configuration). Les modifications de fichiers restent en
-              lecture seule par défaut (réglable dans Permissions).
-            </p>
             <div className="dialog-actions">
               <button 
                 className="dialog-btn btn-confirm" 
@@ -106,15 +96,11 @@ export default function CollaborationModal({ type, code, initialCode, onClose, o
         ) : (
           <>
             <h2 className="dialog-title">Rejoindre une session</h2>
-            <p className="dialog-message">
-              Entrez le code à 8 caractères ou collez le lien d’invitation fourni par l’hôte. Vous verrez son dossier,
-              son terminal et son agent SKJ Code en direct, et pourrez écrire dans son terminal et son agent.
-            </p>
             <div className="dialog-input-group" style={{ marginTop: '15px', marginBottom: '10px' }}>
               <input
                 className="dialog-input"
                 type="text"
-                placeholder="Code ou lien (ex. A1B2C3D4)"
+                placeholder="Code ou lien d’invitation"
                 value={inputCode}
                 onChange={e => setInputCode(e.target.value.toUpperCase())}
                 maxLength={80}
@@ -122,7 +108,7 @@ export default function CollaborationModal({ type, code, initialCode, onClose, o
               />
               {inputCode.trim() && parsedCode.length === 8 && (
                 <div style={{ fontSize: '11px', color: 'var(--text-success)', marginTop: '4px' }}>
-                  Code reconnu : {parsedCode}
+                  {parsedCode}
                 </div>
               )}
             </div>
@@ -130,7 +116,7 @@ export default function CollaborationModal({ type, code, initialCode, onClose, o
               <input
                 className="dialog-input"
                 type="text"
-                placeholder="Votre nom (ex. Bob)"
+                placeholder="Votre nom"
                 value={username}
                 onChange={e => setUsername(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter' && parsedCode.length === 8 && username.trim()) onJoin(parsedCode, username || 'Guest'); }}

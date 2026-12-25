@@ -152,13 +152,10 @@ export default function ImagePreview({ tab, remote = false }) {
             <div className="image-preview-error-icon">
               <Icon name="warning" size={26} strokeWidth={1.5} />
             </div>
-            <div className="image-preview-error-title">Impossible d’afficher cette image</div>
+            <div className="image-preview-error-title">Impossible d’afficher l’image</div>
             <div className="image-preview-error-sub">
-              {!mime
-                ? 'Ce format d’image n’est pas pris en charge.'
-                : 'Le fichier est peut-être corrompu, vide ou trop volumineux.'}
+              {!mime ? 'Format non pris en charge.' : 'Fichier illisible ou trop volumineux.'}
             </div>
-            <div className="image-preview-error-path">{filePath}</div>
           </div>
         ) : (
           <div className={`image-preview-frame ${isFit ? 'is-fit' : 'is-zoomed'}`}>
@@ -186,13 +183,6 @@ export default function ImagePreview({ tab, remote = false }) {
             />
           </div>
         )}
-      </div>
-
-      <div className="image-preview-footer">
-        <span className="image-preview-hint">
-          Double-cliquez sur l’image pour basculer entre ajustement et taille réelle.
-        </span>
-        {mime && <span className="image-preview-mime">{mime}</span>}
       </div>
     </div>
   )

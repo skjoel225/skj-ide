@@ -157,7 +157,7 @@ export default function CollabPanel() {
               <div className="collab-title">
                 <span className="collab-dot-live" /> Session {room.roomId}
               </div>
-              <div className="collab-sub">{isHost ? 'Vous êtes l’hôte' : 'Invité'}</div>
+              <div className="collab-sub">{isHost ? 'Hôte' : 'Invité'}</div>
             </div>
             <button type="button" className="collab-close" onClick={() => setOpen(false)} aria-label="Fermer" title="Fermer">
               <Icon name="close" size={13} />
@@ -174,9 +174,6 @@ export default function CollabPanel() {
                 </span>
               ))}
             </div>
-            <div className="collab-cursor-hint">
-              Les curseurs et pointeurs des participants s’affichent en direct partout dans l’application.
-            </div>
           </div>
 
           <div className="collab-section collab-invite">
@@ -192,31 +189,20 @@ export default function CollabPanel() {
           </div>
 
           <div className="collab-section collab-mirror-info">
-            <div className="collab-section-title">{isHost ? 'Session partagée en direct' : 'Session miroir de l’hôte'}</div>
+            <div className="collab-section-title">{isHost ? 'Partage' : 'Miroir de l’hôte'}</div>
             <div className="collab-mirror-rows">
               <div className="collab-mirror-row">
                 <span className="collab-check"><Icon name="check" size={10} strokeWidth={2} /></span>
-                <span>Dossier et fichiers du projet</span>
+                <span>Dossier</span>
               </div>
               <div className="collab-mirror-row">
                 <span className="collab-check"><Icon name="check" size={10} strokeWidth={2} /></span>
-                <span>
-                  {isHost
-                    ? 'Votre terminal et votre agent SKJ Code'
-                    : hostTerminals.length > 0
-                      ? `Terminal de l’hôte (${hostTerminals.length} onglet${hostTerminals.length > 1 ? 's' : ''})`
-                      : 'Terminal de l’hôte (dès qu’il l’ouvre)'}
-                </span>
+                <span>Terminal{hostTerminals.length > 0 ? ` (${hostTerminals.length})` : ''}</span>
               </div>
               <div className="collab-mirror-row">
                 <span className="collab-check"><Icon name="check" size={10} strokeWidth={2} /></span>
-                <span>Curseurs d’éditeur et pointeurs sur tout l’écran</span>
+                <span>SKJ Code</span>
               </div>
-            </div>
-            <div className="collab-cursor-hint collab-mirror-note">
-              {isHost
-                ? 'Les invités voient votre écran de travail et peuvent écrire dans votre terminal et dans votre agent SKJ Code, exécuté avec votre configuration.'
-                : 'Tout ce que vous tapez dans le terminal ou dans SKJ Code est envoyé à l’hôte et exécuté chez lui. En quittant, vous retrouvez votre SKJ IDE local.'}
             </div>
           </div>
 
@@ -224,7 +210,7 @@ export default function CollabPanel() {
             <div className="collab-section-title">Chat</div>
             <div className="collab-messages" ref={listRef}>
               {messages.length === 0 ? (
-                <div className="collab-empty">Aucun message. Écrivez pour discuter avec les participants.</div>
+                <div className="collab-empty">Aucun message</div>
               ) : (
                 messages.map((msg) => (
                   <div key={msg.id} className={`collab-msg ${msg.isSelf ? 'self' : ''}`}>
@@ -262,7 +248,7 @@ export default function CollabPanel() {
           <div className="collab-section collab-leave-row">
             <button type="button" className="collab-leave-btn" onClick={leaveSession}>
               <Icon name="close" size={12} strokeWidth={1.7} />
-              {isHost ? 'Quitter et arrêter la session' : 'Quitter la session'}
+              {isHost ? 'Arrêter la session' : 'Quitter la session'}
             </button>
           </div>
         </div>

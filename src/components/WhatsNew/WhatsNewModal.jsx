@@ -17,11 +17,11 @@ export default function WhatsNewModal({ isOpen = true, onClose }) {
       >
         <div className="whatsnew-header">
           <div className="whatsnew-heading">
-            <BrandMark size={24} className="whatsnew-logo" />
-            <div>
-              <h2>Quoi de neuf dans SKJ IDE {APP_VERSION}</h2>
-              <p>Les nouveautés de cette version, en bref.</p>
-            </div>
+            <BrandMark size={22} className="whatsnew-logo" />
+            <h2>
+              Quoi de neuf
+              <span className="whatsnew-version">v{APP_VERSION}</span>
+            </h2>
           </div>
           <button
             type="button"
@@ -35,25 +35,21 @@ export default function WhatsNewModal({ isOpen = true, onClose }) {
         </div>
 
         <div className="whatsnew-body">
-          {WHATS_NEW.map((section, i) => (
+          {WHATS_NEW.slice(0, 1).map((section, i) => (
             <section className="whatsnew-section" key={i}>
-              <h3>{section.title}</h3>
-              <ul>
-                {section.items.map((item, j) => (
-                  <li key={j}>
-                    <span className="whatsnew-bullet"><Icon name="check" size={12} strokeWidth={1.8} /></span>
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
+              {section.items.map((item, j) => (
+                <div className="whatsnew-item" key={j}>
+                  <span className="whatsnew-bullet"><Icon name="check" size={12} strokeWidth={1.8} /></span>
+                  <span>{item}</span>
+                </div>
+              ))}
             </section>
           ))}
         </div>
 
         <div className="whatsnew-footer">
-          <span className="whatsnew-hint">Vous pourrez retrouver ces nouveautés dans le menu Fichier → Quoi de neuf.</span>
           <button type="button" className="whatsnew-btn primary" onClick={onClose}>
-            Découvrir
+            Fermer
           </button>
         </div>
       </div>

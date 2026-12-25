@@ -494,10 +494,17 @@ export default function App() {
     }
   }, [])
 
-  // Fenêtre « Quoi de neuf » : une seule fois par version, après la migration.
+  // Fenêtre « Quoi de neuf » : uniquement lors d'une mise à jour, jamais au
+  // tout premier lancement (elle reste accessible via le menu Fichier).
   useEffect(() => {
     if (showMigrationModal) return undefined
     try {
+      const hasLaunched = localStorage.getItem('skj.hasLaunched') === '1'
+      if (!hasLaunched) {
+        localStorage.setItem('skj.hasLaunched', '1')
+        localStorage.setItem('skj.whatsNewSeen', APP_VERSION)
+        return undefined
+      }
       if (localStorage.getItem('skj.whatsNewSeen') === APP_VERSION) return undefined
     } catch {
       return undefined
@@ -2286,11 +2293,8 @@ export default function App() {
                   <div className="collab-guest-home-icon">
                     <Icon name="folder" size={26} strokeWidth={1.4} />
                   </div>
-                  <div className="collab-guest-home-title">Session de l’hôte en direct</div>
-                  <div className="collab-guest-home-sub">
-                    Le dossier de l’hôte est affiché dans l’explorateur : ouvrez un fichier pour le consulter ou le
-                    modifier ici. Son terminal et son agent SKJ Code sont partagés dans les panneaux ci-dessous.
-                  </div>
+                  <div className="collab-guest-home-title">Session de l’hôte</div>
+                  <div className="collab-guest-home-sub">Ouvrez un fichier dans l’explorateur.</div>
                   {mirrorState?.projectName && (
                     <div className="collab-guest-home-project">
                       <Icon name="folder" size={13} strokeWidth={1.4} />

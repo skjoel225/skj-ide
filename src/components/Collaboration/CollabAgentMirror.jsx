@@ -1,6 +1,5 @@
 import React from 'react'
 import CollabMirrorPane from '../Terminal/CollabMirrorPane'
-import Icon from '../common/Icon'
 import { useHostMirrorState } from './useHostMirrorState'
 import '../SkjCode/SkjCodePanel.css'
 import './CollabMirror.css'
@@ -25,13 +24,6 @@ export default function CollabAgentMirror() {
             <span className="collab-dot-live" /> Partagé par l’hôte
           </span>
         </div>
-      </div>
-
-      <div className="collab-agent-banner">
-        <Icon name="sparkle" size={12} strokeWidth={1.5} />
-        <span>
-          Vous utilisez l’agent SKJ Code de l’hôte. Vos messages sont envoyés directement à son agent.
-        </span>
       </div>
 
       <div className="skjcode-terminal collab-agent-terminal">

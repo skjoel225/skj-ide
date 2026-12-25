@@ -22,11 +22,9 @@ function formatRecentDate(timestamp) {
 }
 
 const SHORTCUTS = [
-  { keys: ['Ctrl', 'Shift', 'P'], label: 'Palette de commandes' },
-  { keys: ['Ctrl', 'P'], label: 'Ouvrir rapidement un fichier' },
-  { keys: ['Ctrl', 'S'], label: 'Enregistrer' },
-  { keys: ['Ctrl', '`'], label: 'Afficher / masquer le terminal' },
-  { keys: ['Ctrl', 'J'], label: 'Afficher / masquer le panneau' },
+  { keys: ['Ctrl', 'Shift', 'P'], label: 'Palette' },
+  { keys: ['Ctrl', 'P'], label: 'Fichier' },
+  { keys: ['Ctrl', '`'], label: 'Terminal' },
 ]
 
 export default function StartCenter({
@@ -96,15 +94,8 @@ export default function StartCenter({
     <div className="start-center">
       <div className="start-inner">
         <header className="start-header">
-          <BrandMark size={38} className="start-logo" />
-          <div>
-            <h1>SKJ IDE</h1>
-            <p>
-              {projectRoot
-                ? 'Choisissez un fichier dans l’Explorateur ou démarrez une nouvelle action.'
-                : 'Ouvrez un dossier, créez un fichier ou clonez un dépôt pour commencer.'}
-            </p>
-          </div>
+          <BrandMark size={34} className="start-logo" />
+          <h1>SKJ IDE</h1>
         </header>
 
         <div className="start-grid">
@@ -143,7 +134,7 @@ export default function StartCenter({
           </section>
 
           <section className="start-card">
-            <h2>Modèles de démarrage</h2>
+            <h2>Modèles</h2>
             <div className="start-templates">
               {TEMPLATES.map((template) => (
                 <button
@@ -152,31 +143,23 @@ export default function StartCenter({
                   className="start-template"
                   onClick={() => onUseTemplate?.(template.id)}
                   disabled={!projectRoot}
-                  title={projectRoot ? `Créer les fichiers : ${template.description}` : 'Ouvrez d’abord un dossier de projet'}
+                  title={template.name}
                 >
                   <span className="start-template-icon">
                     <Icon name="sparkle" size={14} strokeWidth={1.4} />
                   </span>
                   <span className="start-template-text">
                     <span className="start-template-name">{template.name}</span>
-                    <span className="start-template-desc">{template.description}</span>
                   </span>
                 </button>
               ))}
             </div>
-            <p className="start-card-hint">
-              {projectRoot
-                ? 'Les fichiers existants ne sont jamais écrasés.'
-                : 'Ouvrez un dossier pour utiliser un modèle.'}
-            </p>
           </section>
 
           <section className="start-card start-recent">
             <h2>Projets récents</h2>
             {recentProjects.length === 0 ? (
-              <div className="start-recent-empty">
-                Aucun projet récent. Ouvrez un dossier pour le retrouver ici.
-              </div>
+              <div className="start-recent-empty">Aucun projet récent</div>
             ) : (
               <div className="start-recent-list">
                 {recentProjects.slice(0, 8).map((project) => (
@@ -258,9 +241,6 @@ export default function StartCenter({
                   Parcourir…
                 </button>
               </div>
-              <p className="clone-note">
-                Le dépôt sera cloné dans un sous-dossier portant le nom du dépôt, puis ouvert dans SKJ IDE.
-              </p>
               {cloneError && <div className="clone-error">{cloneError}</div>}
             </div>
             <div className="clone-footer">

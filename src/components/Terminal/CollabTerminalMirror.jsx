@@ -77,15 +77,6 @@ export default function CollabTerminalMirror({
               {term.id === hostActiveId && <span className="collab-mirror-live-dot" title="Terminal actif de l'hôte" />}
             </div>
           ))}
-          {terminals.length === 0 && (
-            <span className="collab-mirror-empty-tab">Aucun terminal ouvert chez l’hôte</span>
-          )}
-        </div>
-
-        <div className="terminal-actions">
-          <span className="collab-mirror-hint" title="Ce que vous tapez ici est envoyé au terminal de l'hôte">
-            Sortie en direct · saisie envoyée à l’hôte
-          </span>
         </div>
       </div>
 
@@ -104,10 +95,7 @@ export default function CollabTerminalMirror({
         ) : (
           <div className="collab-mirror-wait">
             <Icon name="terminal" size={22} strokeWidth={1.3} />
-            <div className="collab-mirror-wait-title">Le terminal de l’hôte n’est pas ouvert</div>
-            <div className="collab-mirror-wait-sub">
-              Dès que l’hôte ouvre son panneau terminal, il s’affiche ici automatiquement.
-            </div>
+            <div className="collab-mirror-wait-title">Aucun terminal ouvert chez l’hôte</div>
           </div>
         )}
       </div>
