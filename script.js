@@ -1,15 +1,15 @@
 (() => {
   const REPO = 'skjoel225/skj-ide'
   const FALLBACK = {
-    version: '1.6.1',
-    date: '2026-12-25T13:00:00.000Z',
-    url: 'https://github.com/skjoel225/skj-ide/releases/download/v1.6.1/SKJ-IDE-Setup-1.6.1.exe',
+    version: '1.6.2',
+    date: '2026-12-25T14:00:00.000Z',
+    url: 'https://github.com/skjoel225/skj-ide/releases/download/v1.6.2/SKJ-IDE-Setup-1.6.2.exe',
     notes: `
       <ul>
-        <li>Correctif images : les fichiers JPG, PNG, GIF, WebP, SVG, BMP, ICO et AVIF s’ouvrent dans un aperçu intégré avec zoom, ajustement et taille réelle.</li>
-        <li>Les images du dossier de l’hôte s’affichent aussi chez les invités en collaboration.</li>
-        <li>Collaboration miroir : dossier, fichiers, terminal et agent SKJ Code de l’hôte visibles en direct, saisie invité transmise à l’hôte.</li>
-        <li>Pointeurs de tous les participants (flèche colorée + pseudo) visibles sur toute la fenêtre.</li>
+        <li>Explorateur : un simple clic ouvre immédiatement un fichier, sans double-clic ni clics répétés.</li>
+        <li>Correctif images : JPG, PNG, GIF, WebP, SVG, BMP, ICO et AVIF s’ouvrent dans un aperçu intégré avec zoom, ajustement et taille réelle.</li>
+        <li>Les clics rapides ne créent plus de doublons d’onglets ; lecture des images asynchrone et plus fluide.</li>
+        <li>Collaboration miroir : dossier, terminal, agent SKJ Code et images de l’hôte visibles en direct, pointeurs de tous les participants sur toute la fenêtre.</li>
       </ul>`,
   }
 
