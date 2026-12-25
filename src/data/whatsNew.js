@@ -1,6 +1,14 @@
-export const APP_VERSION = '1.6.1'
+export const APP_VERSION = '1.6.2'
 
 export const WHATS_NEW = [
+  {
+    title: 'Correctif 1.6.2 — ouverture des fichiers au simple clic',
+    items: [
+      'Dans l’explorateur, un simple clic sur un fichier l’ouvre immédiatement (fini le double-clic ou les clics répétés).',
+      'Les clics rapides ou le double-clic ne créent plus de doublons d’onglets et ne relancent pas plusieurs lectures en parallèle.',
+      'Lecture des images asynchrone pour un affichage plus fluide, en local comme en collaboration.',
+    ],
+  },
   {
     title: 'Correctif 1.6.1 — les images s’affichent dans l’éditeur',
     items: [

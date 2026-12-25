@@ -63,14 +63,14 @@ function registerFileHandlers() {
       if (!mime) {
         throw new Error("Format d'image non pris en charge")
       }
-      const stats = fs.statSync(filePath)
+      const stats = await fs.promises.stat(filePath)
       if (!stats.isFile()) {
         throw new Error("Ce chemin n'est pas un fichier")
       }
       if (stats.size > MAX_IMAGE_SIZE) {
         throw new Error('Image trop volumineuse (>25 Mo)')
       }
-      const buffer = fs.readFileSync(filePath)
+      const buffer = await fs.promises.readFile(filePath)
       return {
         dataUrl: `data:${mime};base64,${buffer.toString('base64')}`,
         mime,

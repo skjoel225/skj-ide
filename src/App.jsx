@@ -131,6 +131,7 @@ export default function App() {
   const [showRightSidebar, setShowRightSidebar] = useState(true)
   const [isFileDragOver, setIsFileDragOver] = useState(false)
   const fileDragDepthRef = useRef(0)
+  const openingPathsRef = useRef(new Set())
   const [showMigrationModal, setShowMigrationModal] = useState(true)
   const [showSettings, setShowSettings] = useState(false)
   const [showWhatsNew, setShowWhatsNew] = useState(false)
@@ -716,6 +717,10 @@ export default function App() {
       setActiveTab(node.path)
       return
     }
+    // Un double-clic (ou des clics rapides) ne doit pas lancer deux lectures
+    // concurrentes ni créer deux onglets pour le même fichier.
+    if (openingPathsRef.current.has(node.path)) return
+    openingPathsRef.current.add(node.path)
     try {
       if (isImageFile(node.path)) {
         const { dataUrl, mime, size } = await fileService.readImage(node.path)
@@ -730,7 +735,7 @@ export default function App() {
           mime,
           size,
         }
-        setTabs(prev => [...prev, imageTab])
+        setTabs(prev => (prev.some(t => t.path === node.path) ? prev : [...prev, imageTab]))
         setActiveTab(node.path)
         return
       }
@@ -744,10 +749,12 @@ export default function App() {
         encoding: encoding || 'UTF-8',
         eol: eol || 'LF',
       }
-      setTabs(prev => [...prev, newTab])
+      setTabs(prev => (prev.some(t => t.path === node.path) ? prev : [...prev, newTab]))
       setActiveTab(node.path)
     } catch (err) {
       showError(`Cannot open file: ${err.message}`)
+    } finally {
+      openingPathsRef.current.delete(node.path)
     }
   }, [tabs])
 

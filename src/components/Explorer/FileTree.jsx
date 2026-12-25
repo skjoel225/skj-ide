@@ -34,12 +34,12 @@ function TreeNode({
   const handleClick = (e) => {
     e.stopPropagation()
     onSelect(node.path)
-    if (node.isDir) onToggle(node.path)
-  }
-
-  const handleDblClick = (e) => {
-    e.stopPropagation()
-    if (!node.isDir) onOpen(node)
+    if (node.isDir) {
+      onToggle(node.path)
+    } else {
+      // Comme dans VS Code : un simple clic ouvre le fichier immédiatement.
+      onOpen(node)
+    }
   }
 
   const handleContextMenu = (e) => {
@@ -98,7 +98,6 @@ function TreeNode({
         } ${isDropTarget ? 'drag-over' : ''}`}
         style={{ paddingLeft: `${depth * 12 + 8}px` }}
         onClick={handleClick}
-        onDoubleClick={handleDblClick}
         onContextMenu={handleContextMenu}
         draggable
         onDragStart={handleDragStart}

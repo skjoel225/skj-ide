@@ -167,6 +167,7 @@ export default function ImagePreview({ tab, remote = false }) {
               key={filePath}
               src={dataUrl}
               alt={name}
+              decoding="async"
               className="image-preview-img"
               style={zoomedStyle}
               draggable={false}
