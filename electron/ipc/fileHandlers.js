@@ -6,6 +6,29 @@ const chokidar = require('chokidar')
 // Active watchers map: dirPath → watcher
 const watchers = new Map()
 
+// Types MIME des images affichables dans l'aperçu intégré.
+const IMAGE_MIME_BY_EXT = {
+  '.png': 'image/png',
+  '.apng': 'image/apng',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.jfif': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.bmp': 'image/bmp',
+  '.ico': 'image/x-icon',
+  '.svg': 'image/svg+xml',
+  '.avif': 'image/avif',
+  '.tif': 'image/tiff',
+  '.tiff': 'image/tiff',
+}
+
+const MAX_IMAGE_SIZE = 25 * 1024 * 1024 // 25 Mo
+
+function imageMimeForPath(filePath) {
+  return IMAGE_MIME_BY_EXT[path.extname(String(filePath || '')).toLowerCase()] || null
+}
+
 function registerFileHandlers() {
 
   // ─── Read directory (recursive) ──────────────────────────────
@@ -30,6 +53,32 @@ function registerFileHandlers() {
       return { content, size: stats.size, encoding, eol: detectEol(content) }
     } catch (err) {
       throw new Error(`Cannot read file: ${err.message}`)
+    }
+  })
+
+  // ─── Read image as data URL (aperçu intégré) ──────────────────
+  ipcMain.handle('fs:readImage', async (_, filePath) => {
+    try {
+      const mime = imageMimeForPath(filePath)
+      if (!mime) {
+        throw new Error("Format d'image non pris en charge")
+      }
+      const stats = fs.statSync(filePath)
+      if (!stats.isFile()) {
+        throw new Error("Ce chemin n'est pas un fichier")
+      }
+      if (stats.size > MAX_IMAGE_SIZE) {
+        throw new Error('Image trop volumineuse (>25 Mo)')
+      }
+      const buffer = fs.readFileSync(filePath)
+      return {
+        dataUrl: `data:${mime};base64,${buffer.toString('base64')}`,
+        mime,
+        size: stats.size,
+        name: path.basename(filePath),
+      }
+    } catch (err) {
+      throw new Error(`Cannot read image: ${err.message}`)
     }
   })
 

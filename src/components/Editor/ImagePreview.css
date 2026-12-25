@@ -1,0 +1,293 @@
+/* Aperçu intégré des images (PNG, JPEG, GIF, WebP, SVG, BMP, ICO, AVIF…) */
+.image-preview {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-base);
+  color: var(--text-primary);
+}
+
+.image-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 38px;
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--surface-border);
+  background: var(--bg-raised);
+  flex-shrink: 0;
+}
+
+.image-preview-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.image-preview-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--accent, #4d8df0);
+  background: color-mix(in srgb, var(--accent, #4d8df0) 14%, transparent);
+  flex-shrink: 0;
+}
+
+.image-preview-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.image-preview-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid var(--surface-border);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  flex-shrink: 0;
+}
+
+.image-preview-remote {
+  color: #58b98a;
+  border-color: rgba(88, 185, 138, 0.35);
+  background: rgba(88, 185, 138, 0.1);
+}
+
+.image-preview-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.image-preview-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.image-preview-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 25px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.image-preview-icon-btn {
+  width: 25px;
+  padding: 0;
+}
+
+.image-preview-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  border-color: var(--surface-border);
+}
+
+.image-preview-btn.active {
+  background: color-mix(in srgb, var(--accent, #4d8df0) 16%, transparent);
+  border-color: color-mix(in srgb, var(--accent, #4d8df0) 45%, transparent);
+  color: var(--accent, #4d8df0);
+}
+
+.image-preview-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.image-preview-zoom {
+  min-width: 54px;
+  text-align: center;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.image-preview-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 3px;
+  background: var(--surface-border);
+}
+
+.image-preview-stage {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  background-color: var(--bg-deep);
+}
+
+.image-preview-stage.is-fit {
+  display: flex;
+  overflow: hidden;
+}
+
+.image-preview-stage.is-zoomed {
+  display: block;
+  overflow: auto;
+}
+
+.image-preview-frame {
+  box-sizing: border-box;
+  background-image:
+    linear-gradient(45deg, rgba(128, 128, 128, 0.07) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(128, 128, 128, 0.07) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(128, 128, 128, 0.07) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(128, 128, 128, 0.07) 75%);
+  background-size: 20px 20px;
+  background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+}
+
+.image-preview-frame.is-fit {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  overflow: hidden;
+}
+
+.image-preview-frame.is-zoomed {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: max-content;
+  min-width: 100%;
+  min-height: 100%;
+  padding: 24px;
+}
+
+.image-preview-img {
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+  border-radius: 3px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+  background: transparent;
+}
+
+.image-preview-frame.is-fit .image-preview-img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
+.image-preview-frame.is-zoomed .image-preview-img {
+  max-width: none;
+  max-height: none;
+  flex-shrink: 0;
+}
+
+.image-preview-error {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 24px;
+  text-align: center;
+}
+
+.image-preview-error-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 14px;
+  color: #d98a5f;
+  background: rgba(217, 138, 95, 0.12);
+  border: 1px solid rgba(217, 138, 95, 0.3);
+  margin-bottom: 4px;
+}
+
+.image-preview-error-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.image-preview-error-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  max-width: 420px;
+}
+
+.image-preview-error-path {
+  margin-top: 6px;
+  padding: 5px 9px;
+  border-radius: 5px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--surface-border);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  max-width: 80%;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.image-preview-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 12px;
+  border-top: 1px solid var(--surface-border);
+  background: var(--bg-raised);
+  flex-shrink: 0;
+}
+
+.image-preview-hint {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.image-preview-mime {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+@media (max-width: 900px) {
+  .image-preview-meta,
+  .image-preview-hint {
+    display: none;
+  }
+}

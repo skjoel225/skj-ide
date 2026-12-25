@@ -1,15 +1,15 @@
 (() => {
   const REPO = 'skjoel225/skj-ide'
   const FALLBACK = {
-    version: '1.6.0',
-    date: '2026-12-25T12:00:00.000Z',
-    url: 'https://github.com/skjoel225/skj-ide/releases/download/v1.6.0/SKJ-IDE-Setup-1.6.0.exe',
+    version: '1.6.1',
+    date: '2026-12-25T13:00:00.000Z',
+    url: 'https://github.com/skjoel225/skj-ide/releases/download/v1.6.1/SKJ-IDE-Setup-1.6.1.exe',
     notes: `
       <ul>
-        <li>Collaboration miroir : les invités voient le dossier, les fichiers, le terminal et l’agent SKJ Code de l’hôte exactement comme lui, en direct.</li>
-        <li>Inviter sans configuration : ce que tapent les invités dans le terminal ou SKJ Code est envoyé à l’agent de l’hôte, qui s’exécute avec sa propre configuration.</li>
-        <li>Pointeurs de tous les participants (flèche colorée + pseudo) visibles sur toute la fenêtre, comme sur un écran partagé.</li>
-        <li>Fin de session propre : l’invité retrouve son dossier, ses onglets, son terminal et son agent locaux ; l’hôte retrouve son interface normale.</li>
+        <li>Correctif images : les fichiers JPG, PNG, GIF, WebP, SVG, BMP, ICO et AVIF s’ouvrent dans un aperçu intégré avec zoom, ajustement et taille réelle.</li>
+        <li>Les images du dossier de l’hôte s’affichent aussi chez les invités en collaboration.</li>
+        <li>Collaboration miroir : dossier, fichiers, terminal et agent SKJ Code de l’hôte visibles en direct, saisie invité transmise à l’hôte.</li>
+        <li>Pointeurs de tous les participants (flèche colorée + pseudo) visibles sur toute la fenêtre.</li>
       </ul>`,
   }
 

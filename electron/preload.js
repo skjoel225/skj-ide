@@ -66,6 +66,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   fs: {
     readDir: (dirPath) => ipcRenderer.invoke('fs:readDir', dirPath),
     readFile: (filePath) => ipcRenderer.invoke('fs:readFile', filePath),
+    readImage: (filePath) => ipcRenderer.invoke('fs:readImage', filePath),
     writeFile: (filePath, content, options) => ipcRenderer.invoke('fs:writeFile', filePath, content, options),
     createFile: (filePath) => ipcRenderer.invoke('fs:createFile', filePath),
     createFolder: (folderPath) => ipcRenderer.invoke('fs:createFolder', folderPath),

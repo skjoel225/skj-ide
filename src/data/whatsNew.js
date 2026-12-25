@@ -1,6 +1,14 @@
-export const APP_VERSION = '1.6.0'
+export const APP_VERSION = '1.6.1'
 
 export const WHATS_NEW = [
+  {
+    title: 'Correctif 1.6.1 — les images s’affichent dans l’éditeur',
+    items: [
+      'Les fichiers image (JPG, PNG, GIF, WebP, SVG, BMP, ICO, AVIF…) s’ouvrent désormais dans un aperçu intégré au lieu d’être décodés comme du texte illisible.',
+      'Barre d’outils d’aperçu : dimensions, poids du fichier, zoom avant/arrière, ajustement à la fenêtre, taille réelle 100 % et double-clic pour basculer.',
+      'Les images du dossier de l’hôte s’affichent aussi chez les invités en collaboration, avec le badge « Hôte ».',
+    ],
+  },
   {
     title: 'Collaboration miroir 1.6.0 — terminal et SKJ Code partagés en direct',
     items: [

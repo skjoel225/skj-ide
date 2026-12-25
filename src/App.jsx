@@ -39,6 +39,7 @@ import { toastService } from './services/toastService'
 import { notifyDesktop } from './services/notificationService'
 import { detectLanguage } from './utils/languageDetector'
 import { basename, dirname, joinPath, validateFilename } from './utils/pathUtils'
+import { isImageFile } from './utils/imageUtils'
 import './App.css'
 
 const api = window.electronAPI
@@ -46,6 +47,7 @@ const api = window.electronAPI
 // Chargement différé des composants lourds (Monaco, panneaux) pour accélérer
 // le démarrage à froid.
 const EditorPane = React.lazy(() => import('./components/Editor/EditorPane'))
+const ImagePreview = React.lazy(() => import('./components/Editor/ImagePreview'))
 const ExtensionDetailsPane = React.lazy(() => import('./components/Editor/ExtensionDetailsPane'))
 const CompareView = React.lazy(() => import('./components/Editor/CompareView'))
 const SettingsModal = React.lazy(() => import('./components/Settings/SettingsModal'))
@@ -624,6 +626,21 @@ export default function App() {
               for (const item of session.tabs) {
                 try {
                   const path = typeof item === 'string' ? item : item.path;
+                  if (isImageFile(path)) {
+                    const { dataUrl, mime, size } = await fileService.readImage(path);
+                    restoredTabs.push({
+                      path,
+                      type: 'image',
+                      content: dataUrl,
+                      originalContent: dataUrl,
+                      isDirty: false,
+                      encoding: 'Image',
+                      eol: 'LF',
+                      mime,
+                      size,
+                    });
+                    continue;
+                  }
                   const { content, encoding, eol } = await fileService.readFile(path);
                   const hotContent =
                     item && typeof item === 'object' && item.isDirty && typeof item.content === 'string'
@@ -700,6 +717,23 @@ export default function App() {
       return
     }
     try {
+      if (isImageFile(node.path)) {
+        const { dataUrl, mime, size } = await fileService.readImage(node.path)
+        const imageTab = {
+          path: node.path,
+          type: 'image',
+          content: dataUrl,
+          originalContent: dataUrl,
+          isDirty: false,
+          encoding: 'Image',
+          eol: 'LF',
+          mime,
+          size,
+        }
+        setTabs(prev => [...prev, imageTab])
+        setActiveTab(node.path)
+        return
+      }
       const { content, encoding, eol } = await fileService.readFile(node.path)
       const newTab = {
         path: node.path,
@@ -820,6 +854,8 @@ export default function App() {
     if (!filePath) return
     const tab = tabs.find(t => t.path === filePath)
     if (!tab) return
+    // Les images sont affichées dans l'aperçu intégré : jamais réécrites en texte.
+    if (tab.type === 'image' || isImageFile(tab.path)) return
     try {
       const content = await formatTabContent(tab)
       await fileService.writeFile(filePath, content, {
@@ -846,7 +882,7 @@ export default function App() {
   }, [activeTab, tabs, formatTabContent])
 
   const handleSaveAll = useCallback(async () => {
-    const dirtyTabs = tabs.filter(t => t.isDirty)
+    const dirtyTabs = tabs.filter(t => t.isDirty && t.type !== 'image' && !isImageFile(t.path))
     for (const tab of dirtyTabs) {
       try {
         const content = await formatTabContent(tab)
@@ -888,6 +924,7 @@ export default function App() {
     if (!activeTab) return
     const tab = tabs.find(t => t.path === activeTab)
     if (!tab) return
+    if (tab.type === 'image' || isImageFile(tab.path)) return
     const newPath = await api.dialog.saveFile(activeTab)
     if (!newPath) return
     try {
@@ -919,6 +956,7 @@ export default function App() {
   const handleSetEol = useCallback(async (eol) => {
     const tab = tabs.find(t => t.path === activeTab)
     if (!tab) return
+    if (tab.type === 'image' || isImageFile(tab.path)) return
     const normalized = tab.content.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
     const newContent = eol === 'CRLF' ? normalized.replace(/\n/g, '\r\n') : normalized
     try {
@@ -939,6 +977,7 @@ export default function App() {
   const handleSetEncoding = useCallback(async (encoding) => {
     const tab = tabs.find(t => t.path === activeTab)
     if (!tab) return
+    if (tab.type === 'image' || isImageFile(tab.path)) return
     try {
       await fileService.writeFile(tab.path, tab.content, {
         encoding,
@@ -1380,7 +1419,7 @@ export default function App() {
   const handleFilesReplaced = async () => {
     await refreshTree()
     for (const tab of tabs) {
-      if (tab.isDirty || tab.type === 'extension') continue
+      if (tab.isDirty || tab.type === 'extension' || tab.type === 'image' || isImageFile(tab.path)) continue
       try {
         const { content, encoding, eol } = await fileService.readFile(tab.path)
         setTabs(prev => prev.map(t =>
@@ -1643,6 +1682,7 @@ export default function App() {
   // Active file info for status bar
   // ─────────────────────────────────────────────────────────────────
   const activeTabData = tabs.find(t => t.path === activeTab)
+  const secondaryTabData = secondaryTab ? tabs.find(t => t.path === secondaryTab) : null
   const activeLang = activeTab ? detectLanguage(activeTab) : null
 
   // ─────────────────────────────────────────────────────────────────
@@ -2214,6 +2254,10 @@ export default function App() {
                     onClose={() => handleCloseTab(activeTabData.path)}
                   />
                 </React.Suspense>
+              ) : activeTabData?.type === 'image' ? (
+                <React.Suspense fallback={<EditorLoading />}>
+                  <ImagePreview tab={activeTabData} remote={isCollabGuest} />
+                </React.Suspense>
               ) : activeTabData ? (
                 <React.Suspense fallback={<EditorLoading />}>
                   <EditorPane
@@ -2287,7 +2331,11 @@ export default function App() {
                     aria-label="Close split"
                   >×</button>
                 </div>
-                {secondaryTab ? (
+                {secondaryTab && secondaryTabData?.type === 'image' ? (
+                  <React.Suspense fallback={<EditorLoading />}>
+                    <ImagePreview tab={secondaryTabData} remote={isCollabGuest} />
+                  </React.Suspense>
+                ) : secondaryTab ? (
                   <React.Suspense fallback={<EditorLoading />}>
                     <EditorPane
                       activeTab={secondaryTab}
@@ -2369,12 +2417,12 @@ export default function App() {
       <StatusBar
         activeFile={activeTab}
         cursorPosition={cursorPosition}
-        language={activeLang}
-        encoding={activeTabData?.encoding || 'UTF-8'}
-        eol={activeTabData?.eol || 'LF'}
-        onSetEncoding={handleSetEncoding}
-        onSetEol={handleSetEol}
-        indentation={`Spaces: ${settings.tabSize ?? 2}`}
+        language={activeTabData?.type === 'image' ? null : activeLang}
+        encoding={activeTabData?.type === 'image' ? 'Image' : (activeTabData?.encoding || 'UTF-8')}
+        eol={activeTabData?.type === 'image' ? null : (activeTabData?.eol || 'LF')}
+        onSetEncoding={activeTabData?.type === 'image' ? null : handleSetEncoding}
+        onSetEol={activeTabData?.type === 'image' ? null : handleSetEol}
+        indentation={activeTabData?.type === 'image' ? '' : `Spaces: ${settings.tabSize ?? 2}`}
         problems={problems}
         onShowProblems={() => {
           setIsTerminalOpen(true)

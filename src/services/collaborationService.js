@@ -1,6 +1,7 @@
 import { io } from 'socket.io-client';
 import { fileService } from './fileService';
 import { terminalService } from './terminalService';
+import { isImageFile } from '../utils/imageUtils';
 
 const CURSOR_COLORS = ['#e06c75', '#58b98a', '#d9a441', '#c586c0', '#56b6c2', '#d97757', '#8fbaff', '#e2b33d'];
 const SELF_CURSOR_COLOR = '#4d8df0';
@@ -315,10 +316,17 @@ class CollaborationService {
     this.socket.on('host-request-file-content', async (data) => {
       if (!this.isHost) return;
       try {
+        if (isImageFile(data.path)) {
+          const { dataUrl } = await window.electronAPI.fs.readImage(data.path);
+          this.socket.emit('response-file-content', { guestId: data.guestId, path: data.path, content: dataUrl, originalContent: dataUrl });
+          return;
+        }
         const { content } = await window.electronAPI.fs.readFile(data.path);
         this.socket.emit('response-file-content', { guestId: data.guestId, path: data.path, content, originalContent: content });
       } catch (e) {
         console.error(e);
+        // Répondre même en cas d'échec pour ne pas laisser l'invité en attente.
+        this.socket.emit('response-file-content', { guestId: data.guestId, path: data.path, content: '', originalContent: '' });
       }
     });
 

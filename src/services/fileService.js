@@ -9,6 +9,7 @@
 
 const api = window.electronAPI
 import { collaborationService } from './collaborationService';
+import { imageMimeFor } from '../utils/imageUtils';
 
 export const fileService = {
   /**
@@ -33,6 +34,25 @@ export const fileService = {
       return await collaborationService.requestFileContent(filePath);
     }
     return await api.fs.readFile(filePath)
+  },
+
+  /**
+   * Read an image file as a data URL for the built-in image preview.
+   * Works both locally and for files mirrored from the collaboration host.
+   * @param {string} filePath
+   * @returns {Promise<{dataUrl: string, mime: string, size: number}>}
+   */
+  async readImage(filePath) {
+    if (collaborationService.roomId && !collaborationService.isHost) {
+      const res = await collaborationService.requestFileContent(filePath);
+      const dataUrl = res?.content || '';
+      const comma = dataUrl.indexOf(',');
+      const base64 = comma >= 0 ? dataUrl.slice(comma + 1) : '';
+      const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
+      const size = base64 ? Math.max(0, Math.floor((base64.length * 3) / 4) - padding) : 0;
+      return { dataUrl, mime: imageMimeFor(filePath), size };
+    }
+    return await api.fs.readImage(filePath)
   },
 
   /**

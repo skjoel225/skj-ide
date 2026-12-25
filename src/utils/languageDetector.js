@@ -86,6 +86,21 @@ const EXTENSION_MAP = {
   mysql: 'sql',
   pgsql: 'pgsql',
 
+  // Images (affichées dans l'aperçu intégré, pas dans Monaco)
+  png: 'image',
+  apng: 'image',
+  jpg: 'image',
+  jpeg: 'image',
+  jfif: 'image',
+  gif: 'image',
+  webp: 'image',
+  bmp: 'image',
+  ico: 'image',
+  svg: 'image',
+  avif: 'image',
+  tif: 'image',
+  tiff: 'image',
+
   // Other
   graphql: 'graphql',
   gql: 'graphql',
@@ -154,6 +169,7 @@ export function getLanguageLabel(monacoLang) {
     graphql: 'GraphQL',
     plaintext: 'Plain Text',
     xml: 'XML',
+    image: 'Image',
   }
   return labels[monacoLang] || monacoLang
 }
