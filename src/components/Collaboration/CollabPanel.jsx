@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { collaborationService } from '../../services/collaborationService'
-import { stripAnsi } from '../Terminal/errorDetection'
 import Icon from '../common/Icon'
 import './CollabPanel.css'
+import './CollabMirror.css'
 
 function formatTime(ts) {
   try {
@@ -27,14 +27,13 @@ export default function CollabPanel() {
   const [open, setOpen] = useState(false)
   const [participants, setParticipants] = useState(() => collaborationService.getParticipants())
   const [messages, setMessages] = useState(() => collaborationService.getChatMessages())
-  const [sharedTerminal, setSharedTerminal] = useState(() => collaborationService.getSharedTerminal())
-  const [sharing, setSharing] = useState(() => collaborationService.terminalSharing)
+  const [mirrorState, setMirrorState] = useState(() => collaborationService.getHostMirrorState())
   const [draft, setDraft] = useState('')
   const [unread, setUnread] = useState(0)
   const [copied, setCopied] = useState('')
-  const [showTerminal, setShowTerminal] = useState(false)
   const listRef = useRef(null)
   const inputRef = useRef(null)
+  const openRef = useRef(open)
 
   useEffect(() => {
     const unsubRoom = collaborationService.onChange('room', (next) => {
@@ -46,8 +45,7 @@ export default function CollabPanel() {
       }
       setParticipants(collaborationService.getParticipants())
       setMessages(collaborationService.getChatMessages())
-      setSharedTerminal(collaborationService.getSharedTerminal())
-      setSharing(collaborationService.terminalSharing)
+      setMirrorState(collaborationService.getHostMirrorState())
     })
     const unsubStatus = collaborationService.onChange('status', () => {
       const rid = collaborationService.roomId
@@ -60,19 +58,18 @@ export default function CollabPanel() {
         setUnread((n) => (openRef.current ? n : n + 1))
       }
     })
-    const unsubShared = collaborationService.onChange('shared-terminal', (data) => setSharedTerminal(data || { text: '' }))
-    const unsubSharing = collaborationService.onChange('terminal-sharing', (enabled) => setSharing(!!enabled))
+    const unsubMirror = collaborationService.onChange('mirror-state', (next) => {
+      setMirrorState(next || collaborationService.getHostMirrorState())
+    })
     return () => {
       unsubRoom()
       unsubStatus()
       unsubParticipants()
       unsubChat()
-      unsubShared()
-      unsubSharing()
+      unsubMirror()
     }
   }, [])
 
-  const openRef = useRef(open)
   useEffect(() => {
     openRef.current = open
   }, [open])
@@ -89,16 +86,15 @@ export default function CollabPanel() {
     }
   }, [open])
 
-  const sharedText = useMemo(() => {
-    if (!sharedTerminal || !sharedTerminal.text) return ''
-    return stripAnsi(sharedTerminal.text).slice(-6000)
-  }, [sharedTerminal])
-
-  const unreadShared = !!(sharedTerminal && sharedTerminal.text && !open)
+  const hostTerminals = useMemo(
+    () => (Array.isArray(mirrorState?.terminals) ? mirrorState.terminals : []),
+    [mirrorState]
+  )
 
   if (!room) return null
 
   const inviteLink = `skj-ide://join/${room.roomId}`
+  const isHost = !!room.isHost
 
   const copy = async (text, kind) => {
     try {
@@ -119,13 +115,18 @@ export default function CollabPanel() {
     setTimeout(() => inputRef.current?.focus(), 0)
   }
 
+  const leaveSession = () => {
+    collaborationService.leaveRoom()
+    setOpen(false)
+  }
+
   return (
     <div className="collab-wrap">
       <button
         type="button"
         className={`collab-pill ${open ? 'active' : ''}`}
         onClick={() => setOpen((v) => !v)}
-        title="Collaboration : participants, chat et terminal partagé"
+        title="Collaboration : participants, chat et session partagée"
       >
         <span className="collab-avatars">
           {participants.slice(0, 4).map((p) => (
@@ -145,7 +146,7 @@ export default function CollabPanel() {
         <span className="collab-chat-icon">
           <Icon name="chat" size={14} strokeWidth={1.5} />
           {unread > 0 && <span className="collab-unread">{unread}</span>}
-          {unread === 0 && unreadShared && <span className="collab-unread dot" />}
+          {unread === 0 && <span className="collab-live-dot" title="Session en direct" />}
         </span>
       </button>
 
@@ -156,7 +157,7 @@ export default function CollabPanel() {
               <div className="collab-title">
                 <span className="collab-dot-live" /> Session {room.roomId}
               </div>
-              <div className="collab-sub">{room.isHost ? 'Vous êtes l’hôte' : 'Invité'}</div>
+              <div className="collab-sub">{isHost ? 'Vous êtes l’hôte' : 'Invité'}</div>
             </div>
             <button type="button" className="collab-close" onClick={() => setOpen(false)} aria-label="Fermer" title="Fermer">
               <Icon name="close" size={13} />
@@ -174,7 +175,7 @@ export default function CollabPanel() {
               ))}
             </div>
             <div className="collab-cursor-hint">
-              Les curseurs des participants s’affichent automatiquement dans l’éditeur.
+              Les curseurs et pointeurs des participants s’affichent en direct partout dans l’application.
             </div>
           </div>
 
@@ -190,28 +191,33 @@ export default function CollabPanel() {
             </div>
           </div>
 
-          <div className="collab-section collab-terminal-toggle">
-            <label className="collab-switch">
-              <input
-                type="checkbox"
-                checked={sharing}
-                onChange={(e) => collaborationService.setTerminalSharing(e.target.checked)}
-              />
-              <span>Partager mon terminal actif (lecture seule)</span>
-            </label>
-            {sharedText && (
-              <button
-                type="button"
-                className="collab-mini-btn"
-                onClick={() => setShowTerminal((v) => !v)}
-                style={{ marginTop: 6 }}
-              >
-                {showTerminal ? 'Masquer' : 'Afficher'} le terminal partagé{sharedTerminal.from ? ` de ${sharedTerminal.from}` : ''}
-              </button>
-            )}
-            {showTerminal && sharedText && (
-              <pre className="collab-shared-terminal">{sharedText}</pre>
-            )}
+          <div className="collab-section collab-mirror-info">
+            <div className="collab-section-title">{isHost ? 'Session partagée en direct' : 'Session miroir de l’hôte'}</div>
+            <div className="collab-mirror-rows">
+              <div className="collab-mirror-row">
+                <span className="collab-check"><Icon name="check" size={10} strokeWidth={2} /></span>
+                <span>Dossier et fichiers du projet</span>
+              </div>
+              <div className="collab-mirror-row">
+                <span className="collab-check"><Icon name="check" size={10} strokeWidth={2} /></span>
+                <span>
+                  {isHost
+                    ? 'Votre terminal et votre agent SKJ Code'
+                    : hostTerminals.length > 0
+                      ? `Terminal de l’hôte (${hostTerminals.length} onglet${hostTerminals.length > 1 ? 's' : ''})`
+                      : 'Terminal de l’hôte (dès qu’il l’ouvre)'}
+                </span>
+              </div>
+              <div className="collab-mirror-row">
+                <span className="collab-check"><Icon name="check" size={10} strokeWidth={2} /></span>
+                <span>Curseurs d’éditeur et pointeurs sur tout l’écran</span>
+              </div>
+            </div>
+            <div className="collab-cursor-hint collab-mirror-note">
+              {isHost
+                ? 'Les invités voient votre écran de travail et peuvent écrire dans votre terminal et dans votre agent SKJ Code, exécuté avec votre configuration.'
+                : 'Tout ce que vous tapez dans le terminal ou dans SKJ Code est envoyé à l’hôte et exécuté chez lui. En quittant, vous retrouvez votre SKJ IDE local.'}
+            </div>
           </div>
 
           <div className="collab-section collab-chat">
@@ -251,6 +257,13 @@ export default function CollabPanel() {
                 <Icon name="send" size={13} strokeWidth={1.6} />
               </button>
             </div>
+          </div>
+
+          <div className="collab-section collab-leave-row">
+            <button type="button" className="collab-leave-btn" onClick={leaveSession}>
+              <Icon name="close" size={12} strokeWidth={1.7} />
+              {isHost ? 'Quitter et arrêter la session' : 'Quitter la session'}
+            </button>
           </div>
         </div>
       )}

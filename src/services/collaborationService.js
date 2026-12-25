@@ -1,11 +1,37 @@
 import { io } from 'socket.io-client';
 import { fileService } from './fileService';
+import { terminalService } from './terminalService';
 
 const CURSOR_COLORS = ['#e06c75', '#58b98a', '#d9a441', '#c586c0', '#56b6c2', '#d97757', '#8fbaff', '#e2b33d'];
 const SELF_CURSOR_COLOR = '#4d8df0';
 
+// Taille des tampons de rejeu (arrivée tardive d'un invité) et des messages
+// relayés. Le backend Socket.IO accepte jusqu'à 50 Mo par message.
+const HOST_BUFFER_LIMIT = 300000;
+const MIRROR_BUFFER_LIMIT = 240000;
+const SNAPSHOT_CHUNK = 16000;
+const MIRROR_DATA_CHUNK = 32000;
+const MIRROR_FLUSH_MS = 16;
+const POINTER_THROTTLE_MS = 35;
+const AGENT_TERMINAL_ID = 'skjcode-panel';
+
 function normalizeCollabPath(p) {
   return String(p || '').replace(/\\/g, '/');
+}
+
+function baseName(p) {
+  const parts = String(p || '').split(/[\\/]/).filter(Boolean);
+  return parts.length ? parts[parts.length - 1] : '';
+}
+
+// Clé du tampon reçu côté invité (miroir de la session de l'hôte).
+function mirrorKey(channel, terminalId) {
+  return channel === 'agent' ? 'agent' : `term:${terminalId}`;
+}
+
+// Clé du tampon capturé côté hôte (sortie PTY locale).
+function captureKey(channel, terminalId) {
+  return `${channel}:${terminalId}`;
 }
 
 class CollaborationService {
@@ -20,17 +46,170 @@ class CollaborationService {
     this.username = '';
     this.isConnected = false;
 
-    // Présence, curseurs distants, chat et terminal partagé.
+    // Présence, curseurs distants, chat et terminal partagé (ancien mode).
     this.peers = new Map(); // userId -> { userId, username, color }
     this.userColors = new Map();
     this.remoteCursors = new Map(); // userId -> { userId, username, color, path, position, selection, updatedAt }
     this.chatMessages = [];
     this.sharedTerminal = { text: '', from: '', userId: '', updatedAt: 0 };
     this.terminalSharing = false;
-    
+
+    // ─── Miroir de session (hôte → invités) ──────────────────────────
+    // Pointeurs distants affichés partout dans la fenêtre (coordonnées 0..1).
+    this.remotePointers = new Map(); // userId -> { userId, username, color, x, y, downAt, updatedAt }
+
+    // État publié par l'hôte (onglets terminal, terminal actif, nom du projet).
+    this.hostTerminalState = { terminals: [], activeTerminal: null, activeView: 'terminal' };
+    this.hostProjectName = '';
+    // Dernier état reçu par un invité.
+    this.hostMirrorState = null;
+
+    // Tampons de sortie PTY de l'hôte, toujours alimentés (même avant la
+    // création d'une session) pour pouvoir envoyer un instantané complet.
+    this.hostCaptureBuffers = new Map();
+    // Dimensions (colonnes/lignes) des xterm de l'hôte : envoyées aux invités
+    // pour que leur grille miroir soit identique (mise en page TUI exacte).
+    this.hostDims = new Map(); // clé captureKey -> { cols, rows }
+    this.remoteDims = new Map(); // clé miroir -> { cols, rows } reçues de l'hôte
+    // Tampons reconstruits côté invité à partir des instantanés + flux live.
+    this.mirrorBuffers = new Map();
+    this._pendingMirrorData = new Map();
+    this._mirrorFlushTimer = null;
+    this._captureBound = false;
+
+    this._pointerHandler = null;
+    this._pointerLast = null;
+    this._pointerTimer = null;
+
     // WebRTC Peer Connections mapping: guestId -> RTCPeerConnection
     this.peerConnections = new Map();
     this.localStream = null;
+
+    this._bindTerminalCapture();
+  }
+
+  /**
+   * Capture la sortie de tous les PTY locaux. Côté hôte, ces tampons servent
+   * d'instantané pour les invités ; en session, chaque morceau est relayé en
+   * direct (regroupé par petits paquets pour limiter les messages).
+   */
+  _bindTerminalCapture() {
+    if (this._captureBound) return;
+    this._captureBound = true;
+
+    terminalService.onData((id, data) => {
+      if (!id || !data) return;
+      const channel = id === AGENT_TERMINAL_ID ? 'agent' : 'terminal';
+      const terminalId = channel === 'agent' ? AGENT_TERMINAL_ID : id;
+      const chunk = String(data);
+      this._appendHostCapture(channel, terminalId, chunk);
+      if (this.isHost && this.roomId) this._queueMirrorData(channel, terminalId, chunk);
+    });
+
+    terminalService.onExit((id, code) => {
+      if (!id) return;
+      const channel = id === AGENT_TERMINAL_ID ? 'agent' : 'terminal';
+      const terminalId = channel === 'agent' ? AGENT_TERMINAL_ID : id;
+      const message = `\r\n\x1b[33m[Processus terminé — code ${code}]\x1b[0m\r\n`;
+      this._appendHostCapture(channel, terminalId, message);
+      if (this.isHost && this.roomId) this._queueMirrorData(channel, terminalId, message);
+    });
+
+    if (typeof window !== 'undefined') {
+      // Un PTY est sur le point d'être (re)créé : le tampon précédent n'est
+      // plus valable. On prévient aussi les invités (redémarrage SKJ Code...).
+      window.addEventListener('skj:terminal-starting', (e) => {
+        const id = e?.detail?.id;
+        if (!id) return;
+        const channel = id === AGENT_TERMINAL_ID ? 'agent' : 'terminal';
+        const terminalId = channel === 'agent' ? AGENT_TERMINAL_ID : id;
+        this.hostCaptureBuffers.delete(captureKey(channel, terminalId));
+        if (this.isHost && this.socket && this.roomId) {
+          this.socket.emit('cursor-move', {
+            kind: 'mirror-reset',
+            channel,
+            terminalId,
+          });
+        }
+      });
+    }
+  }
+
+  _appendHostCapture(channel, terminalId, chunk) {
+    const key = captureKey(channel, terminalId);
+    const next = ((this.hostCaptureBuffers.get(key) || '') + chunk).slice(-HOST_BUFFER_LIMIT);
+    this.hostCaptureBuffers.set(key, next);
+  }
+
+  /**
+   * Appelé par chaque TerminalPane local quand son xterm change de taille
+   * (fit). Côté hôte, les dimensions sont mémorisées puis diffusées aux
+   * invités pour qu'ils calent leur grille miroir sur celle de l'hôte.
+   */
+  publishHostDims(terminalId, cols, rows) {
+    if (!terminalId) return;
+    const c = Math.round(Number(cols));
+    const r = Math.round(Number(rows));
+    if (!Number.isFinite(c) || !Number.isFinite(r) || c < 2 || r < 1) return;
+    if (c > 500 || r > 400) return;
+    const channel = terminalId === AGENT_TERMINAL_ID ? 'agent' : 'terminal';
+    const id = channel === 'agent' ? AGENT_TERMINAL_ID : String(terminalId);
+    const key = captureKey(channel, id);
+    const previous = this.hostDims.get(key);
+    if (previous && previous.cols === c && previous.rows === r) return;
+    this.hostDims.set(key, { cols: c, rows: r });
+    if (this.isHost && this.socket && this.roomId) {
+      this._emitDims(channel, id, { cols: c, rows: r });
+    }
+  }
+
+  _emitDims(channel, terminalId, dims) {
+    if (!this.socket || !this.roomId || !dims) return;
+    this.socket.emit('cursor-move', {
+      kind: 'mirror-dims',
+      channel: channel === 'agent' ? 'agent' : 'terminal',
+      terminalId: channel === 'agent' ? AGENT_TERMINAL_ID : String(terminalId),
+      cols: dims.cols,
+      rows: dims.rows,
+    });
+  }
+
+  _queueMirrorData(channel, terminalId, chunk) {
+    if (!chunk) return;
+    const key = captureKey(channel, terminalId);
+    const pending = ((this._pendingMirrorData.get(key) || '') + chunk).slice(-60000);
+    this._pendingMirrorData.set(key, pending);
+    if (this._mirrorFlushTimer) return;
+    this._mirrorFlushTimer = setTimeout(() => this._flushMirrorData(), MIRROR_FLUSH_MS);
+  }
+
+  _flushMirrorData() {
+    this._mirrorFlushTimer = null;
+    const pending = this._pendingMirrorData;
+    this._pendingMirrorData = new Map();
+    if (!this.isHost || !this.socket || !this.roomId) return;
+    for (const [key, raw] of pending) {
+      if (!raw) continue;
+      const sep = key.indexOf(':');
+      const channel = key.slice(0, sep);
+      const terminalId = key.slice(sep + 1);
+      for (let i = 0; i < raw.length; i += MIRROR_DATA_CHUNK) {
+        this.socket.emit('cursor-move', {
+          kind: 'mirror-data',
+          channel,
+          terminalId,
+          data: raw.slice(i, i + MIRROR_DATA_CHUNK),
+        });
+      }
+    }
+  }
+
+  _clearPendingMirrorData() {
+    if (this._mirrorFlushTimer) {
+      clearTimeout(this._mirrorFlushTimer);
+      this._mirrorFlushTimer = null;
+    }
+    this._pendingMirrorData.clear();
   }
 
   connect() {
@@ -49,7 +228,24 @@ class CollaborationService {
 
     this.socket.on('connect', () => {
       this.isConnected = true;
-      this.emitChange('status', 'connected');
+      if (this.roomId) {
+        // Reconnexion après une coupure : le socket a un nouvel identifiant,
+        // il faut donc rejoindre à nouveau la salle côté serveur.
+        const event = this.isHost ? 'create-room' : 'join-room';
+        this.socket.emit(event, { roomId: this.roomId, username: this.username }, () => {
+          if (!this.isHost && this.roomId && this.socket?.connected) {
+            setTimeout(() => {
+              if (this.roomId && !this.isHost && this.socket?.connected) {
+                this.requestMirrorSnapshot();
+                this.requestFileTree();
+              }
+            }, 120);
+          }
+        });
+        this.emitChange('status', this.isHost ? 'hosting' : 'joined');
+      } else {
+        this.emitChange('status', 'connected');
+      }
     });
 
     this.socket.on('connect_error', (err) => {
@@ -70,6 +266,11 @@ class CollaborationService {
       if (this.isHost) {
         this.guests.set(data.guestId, { username: data.username, permission: 'read' });
         this.emitChange('guests-updated', Array.from(this.guests.entries()));
+        // Si l'invité a raté l'état ou si l'hôte vient de démarrer : renvoyer
+        // l'état courant (les instantanés complets partent sur demande).
+        setTimeout(() => {
+          if (this.isHost && this.roomId) this._sendHostMirrorState();
+        }, 150);
       }
       this._registerPeer(data.guestId, data.username || 'Invité');
       this.emitChange('participants', this.getParticipants());
@@ -84,8 +285,10 @@ class CollaborationService {
       }
       this.peers.delete(id);
       this.remoteCursors.delete(id);
+      this.remotePointers.delete(id);
       this.emitChange('participants', this.getParticipants());
       this.emitChange('remote-cursors', this.getRemoteCursors());
+      this.emitChange('remote-pointers', this.getRemotePointers());
       this.emitChange('guest-left', id);
     });
 
@@ -100,7 +303,7 @@ class CollaborationService {
       try {
         const currentRoot = window.collaborationRoot;
         if (!currentRoot) return;
-        
+
         // Use the raw electron API so we bypass any proxy logic
         const tree = await window.electronAPI.fs.readDir(currentRoot);
         this.socket.emit('response-file-tree', { guestId: data.guestId, tree });
@@ -303,11 +506,14 @@ class CollaborationService {
       this.isHost = true;
       this.roomId = code;
       this.guests.clear();
-      this._resetCollabState();
       window.collaborationRoot = projectRoot;
+      this.hostProjectName = baseName(projectRoot);
+      this._resetCollabState();
       this.emitChange('status', 'hosting');
       this.emitChange('room', { roomId: code, isHost: true, username: this.username });
       this.emitChange('participants', this.getParticipants());
+      this._startPointerBroadcast();
+      this._sendHostMirrorState();
       return code;
     }
     return null;
@@ -326,12 +532,21 @@ class CollaborationService {
       this.emitChange('status', 'joined');
       this.emitChange('room', { roomId: code, isHost: false, username: this.username });
       this.emitChange('participants', this.getParticipants());
+      this._startPointerBroadcast();
+      // Demander un instantané complet de la session de l'hôte (terminal +
+      // SKJ Code) une fois que le serveur a bien enregistré l'invité.
+      setTimeout(() => {
+        if (this.roomId && !this.isHost && this.socket?.connected) {
+          this.requestMirrorSnapshot();
+        }
+      }, 120);
       return true;
     }
     return false;
   }
 
   leaveRoom() {
+    this._stopPointerBroadcast();
     if (this.socket) {
       this.socket.disconnect();
       this.socket = null;
@@ -340,6 +555,7 @@ class CollaborationService {
     this.roomId = null;
     this.username = '';
     window.collaborationRoot = null;
+    this.hostProjectName = '';
     this._resetCollabState();
     this.emitChange('status', 'idle');
     this.emitChange('room', null);
@@ -348,14 +564,22 @@ class CollaborationService {
   _resetCollabState() {
     this.peers.clear();
     this.remoteCursors.clear();
+    this.remotePointers.clear();
     this.chatMessages = [];
     this.sharedTerminal = { text: '', from: '', userId: '', updatedAt: 0 };
     this.terminalSharing = false;
     this.guests.clear();
+    this.mirrorBuffers.clear();
+    this.remoteDims.clear();
+    this.hostMirrorState = null;
+    this._clearPendingMirrorData();
+    this.emitChange('mirror-dims', null);
     this.emitChange('remote-cursors', []);
+    this.emitChange('remote-pointers', []);
     this.emitChange('participants', this.getParticipants());
     this.emitChange('shared-terminal', this.sharedTerminal);
     this.emitChange('terminal-sharing', false);
+    this.emitChange('mirror-state', this.getHostMirrorState());
   }
 
   // ─── Présence, curseurs, chat & terminal partagé ────────────────────
@@ -370,14 +594,25 @@ class CollaborationService {
   }
 
   _registerPeer(userId, username, color) {
-    if (!userId) return;
-    if (this.socket && userId === this.socket.id) return;
-    const existing = this.peers.get(userId) || {};
-    this.peers.set(userId, {
+    if (!userId) return false;
+    if (this.socket && userId === this.socket.id) return false;
+    const existing = this.peers.get(userId);
+    const next = {
       userId,
-      username: username || existing.username || 'Collaborateur',
-      color: color || existing.color || this.colorFor(userId),
-    });
+      username: username || existing?.username || 'Collaborateur',
+      color: color || existing?.color || this.colorFor(userId),
+    };
+    // Ne recrée l'objet que si quelque chose change (évite les rendus inutiles
+    // à chaque mouvement de pointeur).
+    if (
+      existing &&
+      existing.username === next.username &&
+      existing.color === next.color
+    ) {
+      return false;
+    }
+    this.peers.set(userId, next);
+    return !existing || existing.username !== next.username;
   }
 
   getParticipants() {
@@ -412,6 +647,10 @@ class CollaborationService {
     return Array.from(this.remoteCursors.values());
   }
 
+  getRemotePointers() {
+    return Array.from(this.remotePointers.values());
+  }
+
   getChatMessages() {
     return this.chatMessages.slice();
   }
@@ -420,11 +659,319 @@ class CollaborationService {
     return this.sharedTerminal;
   }
 
+  getHostMirrorState() {
+    return (
+      this.hostMirrorState || {
+        projectName: '',
+        terminals: [],
+        activeTerminal: null,
+        activeView: 'terminal',
+      }
+    );
+  }
+
+  getMirrorBuffer(channel, terminalId) {
+    return this.mirrorBuffers.get(mirrorKey(channel, terminalId)) || '';
+  }
+
+  getMirrorDims(channel, terminalId) {
+    const dims = this.remoteDims.get(mirrorKey(channel, terminalId));
+    return dims ? { ...dims } : null;
+  }
+
+  // ─── API miroir : hôte ─────────────────────────────────────────────
+  publishHostTerminals(state) {
+    const rawTerminals = Array.isArray(state?.terminals) ? state.terminals : [];
+    const terminals = rawTerminals
+      .filter((t) => t && t.id)
+      .map((t) => ({ id: String(t.id), label: String(t.label || t.id) }));
+    const activeTerminal =
+      state?.activeTerminal && terminals.some((t) => t.id === state.activeTerminal)
+        ? state.activeTerminal
+        : terminals[0]?.id || null;
+    this.hostTerminalState = {
+      terminals,
+      activeTerminal,
+      activeView: state?.activeView || 'terminal',
+    };
+    if (this.isHost && this.socket && this.roomId) this._sendHostMirrorState();
+  }
+
+  _sendHostMirrorState() {
+    if (!this.isHost || !this.socket || !this.roomId) return;
+    const state = this.hostTerminalState;
+    this.socket.emit('cursor-move', {
+      kind: 'mirror-state',
+      projectName: this.hostProjectName || baseName(window.collaborationRoot || ''),
+      terminals: state.terminals,
+      activeTerminal: state.activeTerminal,
+      activeView: state.activeView,
+      updatedAt: Date.now(),
+    });
+  }
+
+  _sendSnapshotChannel(channel, terminalId, fullText) {
+    if (!this.socket || !this.roomId) return;
+    const text = String(fullText || '');
+    const chunks = [];
+    for (let i = 0; i < text.length; i += SNAPSHOT_CHUNK) {
+      chunks.push(text.slice(i, i + SNAPSHOT_CHUNK));
+    }
+    if (chunks.length === 0) chunks.push('');
+    chunks.forEach((chunk, index) => {
+      this.socket.emit('cursor-move', {
+        kind: 'mirror-snapshot',
+        channel,
+        terminalId,
+        data: chunk,
+        reset: index === 0,
+        last: index === chunks.length - 1,
+      });
+    });
+  }
+
+  sendHostMirrorSnapshot() {
+    if (!this.isHost || !this.socket || !this.roomId) return;
+    // Tout ce qui est en attente d'envoi est déjà inclus dans les tampons de
+    // capture : on vide la file pour ne pas doubler les morceaux.
+    this._clearPendingMirrorData();
+    this._sendHostMirrorState();
+    // Les dimensions de la grille de l'hôte partent AVANT les instantanés :
+    // l'invité redimensionne son xterm puis rejoue la sortie sans décalage.
+    for (const [key, dims] of this.hostDims.entries()) {
+      const sep = key.indexOf(':');
+      const channel = key.slice(0, sep);
+      const terminalId = key.slice(sep + 1);
+      if (channel === 'agent' || this.hostTerminalState.terminals.some((t) => t.id === terminalId)) {
+        this._emitDims(channel, terminalId, dims);
+      }
+    }
+    this._sendSnapshotChannel(
+      'agent',
+      AGENT_TERMINAL_ID,
+      this.hostCaptureBuffers.get(captureKey('agent', AGENT_TERMINAL_ID)) || ''
+    );
+    for (const term of this.hostTerminalState.terminals) {
+      this._sendSnapshotChannel(
+        'terminal',
+        term.id,
+        this.hostCaptureBuffers.get(captureKey('terminal', term.id)) || ''
+      );
+    }
+  }
+
+  requestMirrorSnapshot() {
+    if (this.socket && this.roomId && !this.isHost) {
+      this.socket.emit('cursor-move', { kind: 'mirror-request' });
+    }
+  }
+
+  _handleMirrorInput(data) {
+    if (!this.isHost) return;
+    const channel = data.channel === 'agent' ? 'agent' : data.channel === 'terminal' ? 'terminal' : null;
+    if (!channel) return;
+    const terminalId = channel === 'agent' ? AGENT_TERMINAL_ID : String(data.terminalId || '');
+    if (channel === 'terminal' && !this.hostTerminalState.terminals.some((t) => t.id === terminalId)) {
+      return;
+    }
+    const payload = String(data.data || '').slice(0, 16000);
+    if (!payload) return;
+    try {
+      terminalService.input(terminalId, payload);
+    } catch {
+      // PTY absent / déjà fermé : on ignore.
+    }
+  }
+
+  // ─── API miroir : invité ───────────────────────────────────────────
+  sendMirrorInput(channel, terminalId, data) {
+    if (!this.socket || !this.roomId || this.isHost) return;
+    const payload = String(data || '');
+    if (!payload) return;
+    const targetId = channel === 'agent' ? AGENT_TERMINAL_ID : String(terminalId || '');
+    if (!targetId) return;
+    this.socket.emit('cursor-move', {
+      kind: 'mirror-input',
+      channel: channel === 'agent' ? 'agent' : 'terminal',
+      terminalId: targetId,
+      data: payload.slice(0, 16000),
+    });
+  }
+
+  // ─── Pointeurs globaux (toute la fenêtre) ──────────────────────────
+  _startPointerBroadcast() {
+    this._stopPointerBroadcast();
+    if (typeof window === 'undefined') return;
+    this._pointerHandler = (e) => {
+      if (!this.socket || !this.roomId) return;
+      if (e.clientX == null || e.clientY == null) return;
+      const x = Math.min(1, Math.max(0, e.clientX / Math.max(1, window.innerWidth)));
+      const y = Math.min(1, Math.max(0, e.clientY / Math.max(1, window.innerHeight)));
+      this._pointerLast = {
+        x,
+        y,
+        down: e.type === 'pointerdown' || !!this._pointerLast?.down,
+      };
+      if (this._pointerTimer) return;
+      this._pointerTimer = setTimeout(() => {
+        this._pointerTimer = null;
+        if (!this.socket || !this.roomId) return;
+        const p = this._pointerLast;
+        this._pointerLast = null;
+        if (!p) return;
+        const payload = { kind: 'pointer', x: p.x, y: p.y };
+        if (p.down) payload.down = true;
+        this.socket.emit('cursor-move', payload);
+      }, POINTER_THROTTLE_MS);
+    };
+    window.addEventListener('pointermove', this._pointerHandler, { passive: true, capture: true });
+    window.addEventListener('pointerdown', this._pointerHandler, { passive: true, capture: true });
+  }
+
+  _stopPointerBroadcast() {
+    if (this._pointerTimer) {
+      clearTimeout(this._pointerTimer);
+      this._pointerTimer = null;
+    }
+    this._pointerLast = null;
+    if (typeof window !== 'undefined' && this._pointerHandler) {
+      window.removeEventListener('pointermove', this._pointerHandler, true);
+      window.removeEventListener('pointerdown', this._pointerHandler, true);
+    }
+    this._pointerHandler = null;
+  }
+
+  _handleRemotePointer(data) {
+    const userId = data.userId;
+    if (!userId) return;
+    const x = Number(data.x);
+    const y = Number(data.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    const username = data.username || this.peers.get(userId)?.username || 'Collaborateur';
+    const isNewPeer = this._registerPeer(userId, username, this.colorFor(userId));
+    const existing = this.remotePointers.get(userId);
+    const downAt = data.down ? Date.now() : existing?.downAt || 0;
+    this.remotePointers.set(userId, {
+      userId,
+      username: this.peers.get(userId)?.username || username,
+      color: this.colorFor(userId),
+      x: Math.min(1, Math.max(0, x)),
+      y: Math.min(1, Math.max(0, y)),
+      downAt,
+      updatedAt: Date.now(),
+    });
+    if (isNewPeer) this.emitChange('participants', this.getParticipants());
+    this.emitChange('remote-pointers', this.getRemotePointers());
+  }
+
   _handleRelay(data) {
     if (!data) return;
     const userId = data.userId;
     if (!userId) return;
 
+    // ─── Pointeur global (miroir d'écran) ────────────────────────────
+    if (data.kind === 'pointer') {
+      this._handleRemotePointer(data);
+      return;
+    }
+
+    // ─── Miroir de la session de l'hôte ──────────────────────────────
+    if (data.kind === 'mirror-state') {
+      if (this.isHost) return;
+      const terminals = Array.isArray(data.terminals)
+        ? data.terminals
+            .filter((t) => t && t.id)
+            .map((t) => ({ id: String(t.id), label: String(t.label || t.id) }))
+        : [];
+      const activeTerminal =
+        data.activeTerminal && terminals.some((t) => t.id === data.activeTerminal)
+          ? data.activeTerminal
+          : terminals[0]?.id || null;
+      this.hostMirrorState = {
+        projectName: String(data.projectName || ''),
+        terminals,
+        activeTerminal,
+        activeView: data.activeView || 'terminal',
+        hostId: userId,
+        updatedAt: Number(data.updatedAt) || Date.now(),
+      };
+      const username = data.username || 'Hôte';
+      const isNewPeer = this._registerPeer(userId, username, data.color);
+      if (isNewPeer) this.emitChange('participants', this.getParticipants());
+      this.emitChange('mirror-state', this.getHostMirrorState());
+      return;
+    }
+
+    if (data.kind === 'mirror-dims') {
+      if (this.isHost) return;
+      const channel = data.channel === 'agent' ? 'agent' : 'terminal';
+      const terminalId = channel === 'agent' ? AGENT_TERMINAL_ID : String(data.terminalId || '');
+      if (!terminalId) return;
+      const cols = Math.round(Number(data.cols));
+      const rows = Math.round(Number(data.rows));
+      if (!Number.isFinite(cols) || !Number.isFinite(rows) || cols < 2 || rows < 1) return;
+      if (cols > 500 || rows > 400) return;
+      const dims = { cols, rows };
+      this.remoteDims.set(mirrorKey(channel, terminalId), dims);
+      this.emitChange('mirror-dims', { channel, terminalId, ...dims });
+      return;
+    }
+
+    if (data.kind === 'mirror-snapshot') {
+      if (this.isHost) return;
+      const channel = data.channel === 'agent' ? 'agent' : 'terminal';
+      const terminalId = channel === 'agent' ? AGENT_TERMINAL_ID : String(data.terminalId || '');
+      if (!terminalId) return;
+      const key = mirrorKey(channel, terminalId);
+      if (data.reset) {
+        this.mirrorBuffers.set(key, '');
+        this.emitChange('mirror-reset', { channel, terminalId });
+      }
+      const chunk = String(data.data || '');
+      if (chunk) {
+        const next = ((this.mirrorBuffers.get(key) || '') + chunk).slice(-MIRROR_BUFFER_LIMIT);
+        this.mirrorBuffers.set(key, next);
+        this.emitChange('mirror-data', { channel, terminalId, data: chunk });
+      }
+      return;
+    }
+
+    if (data.kind === 'mirror-data') {
+      if (this.isHost) return;
+      const channel = data.channel === 'agent' ? 'agent' : 'terminal';
+      const terminalId = channel === 'agent' ? AGENT_TERMINAL_ID : String(data.terminalId || '');
+      if (!terminalId) return;
+      const chunk = String(data.data || '');
+      if (!chunk) return;
+      const key = mirrorKey(channel, terminalId);
+      const next = ((this.mirrorBuffers.get(key) || '') + chunk).slice(-MIRROR_BUFFER_LIMIT);
+      this.mirrorBuffers.set(key, next);
+      this.emitChange('mirror-data', { channel, terminalId, data: chunk });
+      return;
+    }
+
+    if (data.kind === 'mirror-reset') {
+      if (this.isHost) return;
+      const channel = data.channel === 'agent' ? 'agent' : 'terminal';
+      const terminalId = channel === 'agent' ? AGENT_TERMINAL_ID : String(data.terminalId || '');
+      if (!terminalId) return;
+      const key = mirrorKey(channel, terminalId);
+      this.mirrorBuffers.set(key, '');
+      this.emitChange('mirror-reset', { channel, terminalId });
+      return;
+    }
+
+    if (data.kind === 'mirror-input') {
+      this._handleMirrorInput(data);
+      return;
+    }
+
+    if (data.kind === 'mirror-request') {
+      if (this.isHost) this.sendHostMirrorSnapshot();
+      return;
+    }
+
+    // ─── Chat, ancien flux terminal et curseurs d'éditeur ────────────
     if (data.kind === 'chat') {
       const text = String(data.text || '').trim().slice(0, 2000);
       if (!text) return;
@@ -438,9 +985,10 @@ class CollaborationService {
         isSelf: false,
       };
       this.chatMessages = [...this.chatMessages.slice(-149), message];
-      this._registerPeer(userId, message.username, message.color);
+      if (this._registerPeer(userId, message.username, message.color)) {
+        this.emitChange('participants', this.getParticipants());
+      }
       this.emitChange('chat-message', message);
-      this.emitChange('participants', this.getParticipants());
       return;
     }
 
@@ -454,9 +1002,10 @@ class CollaborationService {
         userId,
         updatedAt: Date.now(),
       };
-      this._registerPeer(userId, username, data.color);
+      if (this._registerPeer(userId, username, data.color)) {
+        this.emitChange('participants', this.getParticipants());
+      }
       this.emitChange('shared-terminal', this.sharedTerminal);
-      this.emitChange('participants', this.getParticipants());
       return;
     }
 
@@ -475,9 +1024,9 @@ class CollaborationService {
       updatedAt: Date.now(),
     };
     this.remoteCursors.set(userId, cursor);
-    this._registerPeer(userId, cursor.username, cursor.color);
+    const isNewPeer = this._registerPeer(userId, cursor.username, cursor.color);
     this.emitChange('remote-cursors', this.getRemoteCursors());
-    this.emitChange('participants', this.getParticipants());
+    if (isNewPeer) this.emitChange('participants', this.getParticipants());
   }
 
   sendChatMessage(text) {

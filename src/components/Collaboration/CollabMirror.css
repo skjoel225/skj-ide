@@ -1,0 +1,306 @@
+/* ═══════════════════════════════════════════════════════════
+   CollabMirror.css — Session miroir (terminal + SKJ Code de l'hôte)
+   et pointeurs distants affichés sur toute la fenêtre.
+   ═══════════════════════════════════════════════════════════ */
+
+/* ─── Badge « Partagé » (hôte) ─────────────────────────────── */
+.collab-shared-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 10px;
+  border: 1px solid rgba(88, 185, 138, 0.35);
+  background: rgba(88, 185, 138, 0.12);
+  color: #7fd6a8;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+.collab-shared-badge .collab-dot-live {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #58b98a;
+  box-shadow: 0 0 6px rgba(88, 185, 138, 0.7);
+}
+.terminal-actions .collab-shared-badge {
+  margin-right: 4px;
+}
+
+/* ─── Panneau terminal miroir (invité) ─────────────────────── */
+.collab-mirror-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 10px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--surface-border);
+  background: rgba(88, 185, 138, 0.08);
+  color: #7fd6a8;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1px;
+  white-space: nowrap;
+}
+.collab-mirror-pill .collab-dot-live {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #58b98a;
+  box-shadow: 0 0 6px rgba(88, 185, 138, 0.7);
+}
+.collab-mirror-tab {
+  cursor: pointer;
+}
+.collab-mirror-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #58b98a;
+  flex-shrink: 0;
+}
+.collab-mirror-empty-tab {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 12px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.collab-mirror-hint {
+  padding: 0 4px;
+  max-width: 250px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: 10.5px;
+}
+.collab-mirror-content {
+  background: var(--terminal-bg);
+}
+.collab-mirror-wait {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 18px;
+  text-align: center;
+  color: var(--text-muted);
+}
+.collab-mirror-wait-title {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.collab-mirror-wait-sub {
+  max-width: 380px;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+/* Le terminal miroir ne démarre aucun PTY local : il remplit sa zone.
+   La grille de l'hôte est rendue dans .collab-mirror-termhost puis mise à
+   l'échelle (transform) pour tenir exactement dans le panneau de l'invité. */
+.collab-mirror-pane {
+  background: var(--terminal-bg);
+}
+.collab-mirror-container {
+  position: relative;
+  overflow: hidden;
+}
+.collab-mirror-termhost {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+.collab-mirror-termhost .xterm {
+  padding: 4px 8px;
+}
+
+/* ─── Panneau SKJ Code miroir (invité) ─────────────────────── */
+.collab-agent-mirror .skjcode-header {
+  gap: 6px;
+}
+.collab-agent-mirror .skjcode-title {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.collab-agent-banner {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+  padding: 6px 10px;
+  background: rgba(77, 141, 240, 0.09);
+  border-bottom: 1px solid var(--surface-border);
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.collab-agent-banner .ui-icon {
+  color: var(--text-accent);
+  flex-shrink: 0;
+}
+.collab-agent-terminal {
+  flex: 1;
+  min-height: 0;
+}
+
+/* ─── Accueil invité (aucun onglet ouvert) ─────────────────── */
+.collab-guest-home {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 32px;
+  text-align: center;
+  background: var(--bg-base);
+  color: var(--text-secondary);
+}
+.collab-guest-home-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  color: var(--text-accent);
+  border: 1px solid var(--accent-border);
+  margin-bottom: 2px;
+}
+.collab-guest-home-title {
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 600;
+}
+.collab-guest-home-sub {
+  max-width: 460px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+.collab-guest-home-project {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 4px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--surface-border);
+  background: var(--bg-deep);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* ─── Pointeurs distants sur toute la fenêtre ──────────────── */
+.collab-pointer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 12000;
+  pointer-events: none;
+  overflow: visible;
+}
+.collab-pointer {
+  position: absolute;
+  width: 0;
+  height: 0;
+  color: var(--pointer-color, #4d8df0);
+  transition: left 55ms linear, top 55ms linear;
+  will-change: left, top;
+  pointer-events: none;
+}
+.collab-pointer-arrow {
+  position: absolute;
+  left: -4px;
+  top: -2px;
+  display: block;
+  color: var(--pointer-color, #4d8df0);
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.65));
+  transform-origin: 4px 3px;
+}
+.collab-pointer-label {
+  position: absolute;
+  left: 14px;
+  top: -23px;
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 4px 7px 4px;
+  border-radius: 5px 5px 5px 0;
+  background: var(--pointer-color, #4d8df0);
+  color: #fff;
+  font-family: var(--font-ui, 'Segoe UI', sans-serif);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: 0.1px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+.collab-pointer.near-top .collab-pointer-label {
+  top: 18px;
+  border-radius: 0 5px 5px 5px;
+}
+.collab-pointer.near-right .collab-pointer-label {
+  left: auto;
+  right: 12px;
+  border-radius: 5px 5px 0 5px;
+}
+.collab-pointer-pulse {
+  position: absolute;
+  left: -12px;
+  top: -12px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--pointer-color, #4d8df0);
+  opacity: 0;
+  transform: scale(0.35);
+  pointer-events: none;
+}
+.collab-pointer.clicked .collab-pointer-pulse {
+  animation: collab-pointer-click 380ms ease-out;
+}
+.collab-pointer.clicked .collab-pointer-arrow {
+  animation: collab-pointer-tap 220ms ease-out;
+}
+@keyframes collab-pointer-click {
+  0% {
+    opacity: 0.85;
+    transform: scale(0.35);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+@keyframes collab-pointer-tap {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(0.82);
+  }
+  100% {
+    transform: scale(1);
+  }
+}

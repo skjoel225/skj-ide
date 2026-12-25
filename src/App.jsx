@@ -10,6 +10,9 @@ import SourceControlPane from './components/Sidebar/SourceControlPane'
 import ExtensionsPane from './components/Sidebar/ExtensionsPane'
 import StatusBar from './components/StatusBar/StatusBar'
 import SkjCodePanel from './components/SkjCode/SkjCodePanel'
+import CollabTerminalMirror from './components/Terminal/CollabTerminalMirror'
+import CollabAgentMirror from './components/Collaboration/CollabAgentMirror'
+import CollabCursorsOverlay from './components/Collaboration/CollabCursorsOverlay'
 import MigrationModal from './components/Migration/MigrationModal'
 import CollaborationModal from './components/Collaboration/CollaborationModal'
 import PermissionsModal from './components/Collaboration/PermissionsModal'
@@ -173,12 +176,25 @@ export default function App() {
   // ─── Collaboration State ─────────────────────────────────────────
   const [collabModal, setCollabModal] = useState(null) // { type: 'create-prompt' | 'join', code?: string }
   const [collabStatus, setCollabStatus] = useState('idle')
+  const [collabRoom, setCollabRoom] = useState(() =>
+    collaborationService.roomId
+      ? { roomId: collaborationService.roomId, isHost: collaborationService.isHost, username: collaborationService.username }
+      : null
+  )
+  const [mirrorState, setMirrorState] = useState(() => collaborationService.getHostMirrorState())
+  const preCollabRef = useRef(null)
   const [showPermissions, setShowPermissions] = useState(false)
   const [errorMessage, setErrorMessage] = useState(null)
+
+  const isCollabGuest = !!(collabRoom && !collabRoom.isHost)
+  const isCollabHost = !!(collabRoom && collabRoom.isHost)
 
   useEffect(() => {
     const unsubStatus = collaborationService.onChange('status', (status) => setCollabStatus(status))
     const unsubTree = collaborationService.onChange('file-tree', (tree) => setFileTree(tree))
+    const unsubMirror = collaborationService.onChange('mirror-state', (next) => {
+      setMirrorState(next || collaborationService.getHostMirrorState())
+    })
     const unsubEdit = collaborationService.onChange('file-edit', (data) => {
       // If a guest/host edits a file, and we have it open, update its content
       setTabs(prev => prev.map(t => {
@@ -186,11 +202,31 @@ export default function App() {
         return { ...t, content: data.content, isDirty: data.content !== t.originalContent }
       }))
     })
+    const unsubRoom = collaborationService.onChange('room', (room) => {
+      setCollabRoom(room || null)
+      if (!room) {
+        setMirrorState(collaborationService.getHostMirrorState())
+        // Fin de session côté invité (départ, arrêt de l'hôte, déconnexion) :
+        // on restaure exactement l'état local d'avant la session miroir.
+        const snapshot = preCollabRef.current
+        if (snapshot) {
+          preCollabRef.current = null
+          setTabs(snapshot.tabs || [])
+          setActiveTab(snapshot.activeTab ?? null)
+          setSelectedPath(snapshot.selectedPath ?? null)
+          setSecondaryTab(snapshot.secondaryTab ?? null)
+          setSplitEnabled(!!snapshot.splitEnabled)
+          setFileTree(snapshot.fileTree || [])
+        }
+      }
+    })
 
     return () => {
       unsubStatus()
       unsubTree()
+      unsubMirror()
       unsubEdit()
+      unsubRoom()
     }
   }, [])
 
@@ -1613,6 +1649,10 @@ export default function App() {
   // Collaboration
   // ─────────────────────────────────────────────────────────────────
   const handleCollabCreate = async (username) => {
+    if (collaborationService.roomId) {
+      showError('Quittez la session de collaboration en cours avant d’en créer une nouvelle.');
+      return;
+    }
     if (!projectRoot) {
       showError('Please open a folder first to share it.');
       return;
@@ -1626,13 +1666,35 @@ export default function App() {
   }
 
   const handleCollabJoin = async (code, username) => {
+    if (collaborationService.roomId) {
+      showError('Quittez la session de collaboration en cours avant d’en rejoindre une autre.');
+      return;
+    }
+    // Mémorise l'état local (onglets, fichiers, dossier) pour le restaurer
+    // intégralement quand la session miroir se termine.
+    preCollabRef.current = {
+      tabs: tabs.map((t) => ({ ...t })),
+      activeTab,
+      selectedPath,
+      secondaryTab,
+      splitEnabled,
+      fileTree,
+    };
     const success = await collaborationService.joinRoom(code, username);
     if (success) {
       setCollabModal(null);
-      // Let the socket fetch the file tree automatically (via guest-receive-file-tree)
-      // Note: we might need to ask the host for it right away
+      // Mode miroir : on n'affiche plus les onglets locaux de l'invité, on
+      // affiche le dossier, le terminal et l'agent SKJ Code de l'hôte.
+      setTabs([]);
+      setActiveTab(null);
+      setSelectedPath(null);
+      setSecondaryTab(null);
+      setSplitEnabled(false);
+      setFileTree([]);
+      // Demande l'arborescence du dossier de l'hôte.
       collaborationService.requestFileTree();
     } else {
+      preCollabRef.current = null;
       showError('Failed to join room. Please check the code.');
     }
   }
@@ -1896,7 +1958,7 @@ export default function App() {
       )}
       {/* Title Bar */}
       <TitleBar 
-        projectName={projectName}
+        projectName={isCollabGuest ? `${mirrorState?.projectName || 'Session hôte'} · miroir` : projectName}
         onNewFile={() => openDialog('new-file', { path: projectRoot || '', isDir: true })}
         onOpenFile={handleOpenFile}
         onOpenFolder={handleOpenFolder}
@@ -1914,7 +1976,7 @@ export default function App() {
         onThemeChange={(nextTheme) => settingsService.set('theme', nextTheme)}
         onCollabCreate={() => setCollabModal({ type: 'create-prompt' })}
         onCollabJoin={() => setCollabModal({ type: 'join' })}
-        isHost={collaborationService.isHost}
+        isHost={isCollabHost}
         onCollabPermissions={() => setShowPermissions(true)}
         leftSidebarOpen={isSidebarOpen}
         onToggleLeftSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
@@ -1955,45 +2017,47 @@ export default function App() {
                       className="sidebar-action-btn"
                       onClick={() => openDialog('new-file', { path: projectRoot || '', isDir: true })}
                       title="New File"
-                      disabled={!projectRoot}
+                      disabled={!projectRoot || isCollabGuest}
                       aria-label="New file"
                     ><Icon name="filePlus" size={15} strokeWidth={1.4} /></button>
                     <button
                       className="sidebar-action-btn"
                       onClick={() => openDialog('new-folder', { path: projectRoot || '', isDir: true })}
                       title="New Folder"
-                      disabled={!projectRoot}
+                      disabled={!projectRoot || isCollabGuest}
                       aria-label="New folder"
                     ><Icon name="folderPlus" size={15} strokeWidth={1.4} /></button>
                     <button
                       className="sidebar-action-btn"
                       onClick={handleAddFolder}
                       title="Add Folder to Workspace"
-                      disabled={!projectRoot}
+                      disabled={!projectRoot || isCollabGuest}
                       aria-label="Add folder to workspace"
                     ><Icon name="folderOpen" size={15} strokeWidth={1.4} /></button>
                     <button
                       className="sidebar-action-btn"
                       onClick={refreshTree}
                       title="Refresh"
-                      disabled={!projectRoot}
+                      disabled={!projectRoot || isCollabGuest}
                       aria-label="Refresh explorer"
                     ><Icon name="refresh" size={14} strokeWidth={1.5} /></button>
                   </div>
                 </div>
 
                 {/* Project name */}
-                {(projectName || (collabStatus === 'joined')) && (
+                {(projectName || isCollabGuest) && (
                   <div className="sidebar-project-name">
                     <Icon name="folder" size={13} strokeWidth={1.4} />
                     <span className="truncate">
-                      {collabStatus === 'joined' ? `REMOTE (${collaborationService.roomId})` : projectName.toUpperCase()}
+                      {isCollabGuest
+                        ? `MIROIR · ${(mirrorState?.projectName || 'SESSION HÔTE').toUpperCase()} (${collabRoom.roomId})`
+                        : projectName.toUpperCase()}
                     </span>
                   </div>
                 )}
 
                 {/* Open Folder button */}
-                {(!projectRoot && collabStatus !== 'joined') ? (
+                {(!projectRoot && !isCollabGuest) ? (
                   <div className="sidebar-open-folder">
                     <button
                       className="btn-open-folder"
@@ -2005,7 +2069,7 @@ export default function App() {
                     <p className="sidebar-hint">Open a folder to start editing</p>
                   </div>
                 ) : (
-                  workspaceFolders.length > 1 ? (
+                  !isCollabGuest && workspaceFolders.length > 1 ? (
                     <div className="workspace-roots">
                       {workspaceFolders.map((folder) => (
                         <div className="workspace-root" key={folder.path}>
@@ -2166,6 +2230,26 @@ export default function App() {
                     debugFrame={debugCallFrames[0]}
                   />
                 </React.Suspense>
+              ) : isCollabGuest ? (
+                <div className="collab-guest-home">
+                  <div className="collab-guest-home-icon">
+                    <Icon name="folder" size={26} strokeWidth={1.4} />
+                  </div>
+                  <div className="collab-guest-home-title">Session de l’hôte en direct</div>
+                  <div className="collab-guest-home-sub">
+                    Le dossier de l’hôte est affiché dans l’explorateur : ouvrez un fichier pour le consulter ou le
+                    modifier ici. Son terminal et son agent SKJ Code sont partagés dans les panneaux ci-dessous.
+                  </div>
+                  {mirrorState?.projectName && (
+                    <div className="collab-guest-home-project">
+                      <Icon name="folder" size={13} strokeWidth={1.4} />
+                      <span>{mirrorState.projectName}</span>
+                      <span className="collab-shared-badge">
+                        <span className="collab-dot-live" /> Miroir
+                      </span>
+                    </div>
+                  )}
+                </div>
               ) : (
                 <StartCenter
                   projectRoot={projectRoot}
@@ -2227,21 +2311,34 @@ export default function App() {
             )}
           </div>
 
-          {/* Terminal */}
-          <TerminalTabs
-            cwd={projectRoot}
-            isOpen={isTerminalOpen && !isZenMode}
-            height={terminalHeight}
-            isResizing={isDraggingTerminal}
-            onResizeStart={handleTerminalResizeStart}
-            onResizeReset={handleTerminalResizeReset}
-            problems={problems}
-            onOpenProblem={handleSearchOpenFile}
-          />
+          {/* Terminal local (conservé monté, masqué pendant une session miroir invité) */}
+          <div style={{ display: isCollabGuest ? 'none' : 'contents' }}>
+            <TerminalTabs
+              cwd={projectRoot}
+              isOpen={isTerminalOpen && !isZenMode}
+              height={terminalHeight}
+              isResizing={isDraggingTerminal}
+              onResizeStart={handleTerminalResizeStart}
+              onResizeReset={handleTerminalResizeReset}
+              problems={problems}
+              onOpenProblem={handleSearchOpenFile}
+              isSharing={isCollabHost}
+            />
+          </div>
+
+          {/* Terminal de l'hôte (miroir invité, affiché en permanence pendant la session) */}
+          {isCollabGuest && !isZenMode && (
+            <CollabTerminalMirror
+              height={terminalHeight}
+              isResizing={isDraggingTerminal}
+              onResizeStart={handleTerminalResizeStart}
+              onResizeReset={handleTerminalResizeReset}
+            />
+          )}
         </div>
 
         {/* SKJ Code panel (kept mounted while hidden so the agent session stays alive) */}
-        {isChatOpen && !isZenMode && (
+        {(isChatOpen || isCollabGuest) && !isZenMode && (
           <div
             className={`chat-resize ${isDraggingChat ? 'dragging' : ''}`}
             onMouseDown={handleChatResizeStart}
@@ -2249,15 +2346,22 @@ export default function App() {
             role="separator"
           />
         )}
+        {/* Panneau local (conservé monté, masqué pendant une session miroir invité) */}
         <div
           className="chat-area"
           style={{
             width: chatWidth,
-            display: isChatOpen && !isZenMode ? 'flex' : 'none',
+            display: !isCollabGuest && isChatOpen && !isZenMode ? 'flex' : 'none',
           }}
         >
-          <SkjCodePanel projectRoot={projectRoot} />
+          <SkjCodePanel projectRoot={projectRoot} isSharing={isCollabHost} />
         </div>
+        {/* Agent SKJ Code de l'hôte (miroir invité) */}
+        {isCollabGuest && !isZenMode && (
+          <div className="chat-area collab-agent-area" style={{ width: chatWidth, display: 'flex' }}>
+            <CollabAgentMirror />
+          </div>
+        )}
       </div>
 
       {/* Status Bar */}
@@ -2279,6 +2383,9 @@ export default function App() {
         isOnline={isOnline}
       />
       )}
+
+      {/* Pointeurs distants des participants (par-dessus toute l'application) */}
+      <CollabCursorsOverlay />
 
       {/* Notifications internes (toasts) */}
       <ToastContainer />

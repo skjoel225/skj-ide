@@ -5,11 +5,12 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import { SearchAddon } from '@xterm/addon-search'
 import '@xterm/xterm/css/xterm.css'
 import { terminalService } from '../../services/terminalService'
+import { collaborationService } from '../../services/collaborationService'
 import { commandService } from '../../services/commandService'
 import Icon from '../common/Icon'
 import './TerminalPane.css'
 
-const TERMINAL_THEME = {
+export const TERMINAL_THEME = {
   background: '#0a0c10',
   foreground: '#dfe4ec',
   cursor: '#4d8df0',
@@ -100,11 +101,18 @@ export default function TerminalPane({ id, cwd, profileId, isActive, fontSize = 
       try {
         fitAddon.fit()
         terminalService.resize(id, term.cols, term.rows)
+        collaborationService.publishHostDims(id, term.cols, term.rows)
       } catch {
         // Ignore fit errors while the pane is hidden / zero-sized.
       }
     }
     const fitTimer = setTimeout(doFit, 50)
+
+    // Toute variation de la grille (fit, redimensionnement, relance) est
+    // publiée pour que les invités calent leur terminal miroir dessus.
+    const dimsDisposable = term.onResize(({ cols, rows }) => {
+      collaborationService.publishHostDims(id, cols, rows)
+    })
 
     // Saisie clavier → PTY + capture de la commande tapée (historique).
     const commitTypedLine = () => {
@@ -229,6 +237,7 @@ export default function TerminalPane({ id, cwd, profileId, isActive, fontSize = 
       container.removeEventListener('keydown', handlePasteKey, true)
       container.removeEventListener('contextmenu', handleContextMenu)
       inputDisposable.dispose()
+      dimsDisposable.dispose()
       offData()
       offExit()
       term.dispose()
@@ -241,6 +250,10 @@ export default function TerminalPane({ id, cwd, profileId, isActive, fontSize = 
   // ─── Start / restart the PTY when the working dir changes ─────────
   useEffect(() => {
     let cancelled = false
+
+    // Prévient la collaboration que ce PTY repart de zéro (le tampon de
+    // miroir précédent n'est plus valable).
+    window.dispatchEvent(new CustomEvent('skj:terminal-starting', { detail: { id } }))
 
     terminalService
       .create(id, cwd, profileId)

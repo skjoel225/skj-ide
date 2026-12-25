@@ -1,15 +1,15 @@
 (() => {
   const REPO = 'skjoel225/skj-ide'
   const FALLBACK = {
-    version: '1.5.1',
-    date: '2026-12-24T14:38:00.777Z',
-    url: 'https://github.com/skjoel225/skj-ide/releases/download/v1.5.1/SKJ-IDE-Setup-1.5.1.exe',
+    version: '1.6.0',
+    date: '2026-12-25T12:00:00.000Z',
+    url: 'https://github.com/skjoel225/skj-ide/releases/download/v1.6.0/SKJ-IDE-Setup-1.6.0.exe',
     notes: `
       <ul>
-        <li>Collaboration temps réel : suivi des curseurs et sélections, chat, terminal partagé, invitation par lien.</li>
-        <li>Git avancé : historique, graphe des branches, stash, tags, conflits, indexation par bloc, blame inline.</li>
-        <li>Erreurs IA (Groq, OpenAI, Anthropic, Ollama) avec explications détaillées en français.</li>
-        <li>SKJ Code intégré, panneau terminal redimensionnable, historique local et espaces de travail.</li>
+        <li>Collaboration miroir : les invités voient le dossier, les fichiers, le terminal et l’agent SKJ Code de l’hôte exactement comme lui, en direct.</li>
+        <li>Inviter sans configuration : ce que tapent les invités dans le terminal ou SKJ Code est envoyé à l’agent de l’hôte, qui s’exécute avec sa propre configuration.</li>
+        <li>Pointeurs de tous les participants (flèche colorée + pseudo) visibles sur toute la fenêtre, comme sur un écran partagé.</li>
+        <li>Fin de session propre : l’invité retrouve son dossier, ses onglets, son terminal et son agent locaux ; l’hôte retrouve son interface normale.</li>
       </ul>`,
   }
 

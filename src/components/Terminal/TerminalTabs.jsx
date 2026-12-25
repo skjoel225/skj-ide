@@ -92,6 +92,7 @@ export default function TerminalTabs({
   onResizeReset,
   problems = [],
   onOpenProblem,
+  isSharing = false,
 }) {
   const initialRef = useRef(null)
   if (initialRef.current === null) initialRef.current = makeInitialTerminals()
@@ -117,15 +118,24 @@ export default function TerminalTabs({
   const terminalsRef = useRef(terminals)
   terminalsRef.current = terminals
 
-  // Partage du terminal actif avec les collaborateurs (lecture seule).
+  // Publie la liste des terminaux de l'hôte (onglets, terminal actif) pour
+  // que les invités affichent exactement les mêmes terminaux en direct.
   useEffect(() => {
-    const off = terminalService.onData((id, data) => {
-      if (!collaborationService.terminalSharing || !collaborationService.roomId) return
-      if (id !== activeTerminalRef.current) return
-      collaborationService.sendTerminalData(id, data)
+    collaborationService.publishHostTerminals({
+      terminals: terminals.map((t) => ({ id: t.id, label: t.label })),
+      activeTerminal,
+      activeView,
     })
-    return off
+  }, [terminals, activeTerminal, activeView])
+
+  // Quand l'hôte ferme le panneau terminal (démontage), les invités n'ont
+  // plus de terminal à afficher.
+  useEffect(() => {
+    return () => {
+      collaborationService.publishHostTerminals({ terminals: [], activeTerminal: null, activeView: 'terminal' })
+    }
   }, [])
+
   const profilesRef = useRef(profiles)
   profilesRef.current = profiles
   const taskTitlesRef = useRef(new Map())
@@ -523,6 +533,11 @@ export default function TerminalTabs({
         </div>
 
         <div className="terminal-actions" ref={historyRef}>
+          {isSharing && (
+            <span className="collab-shared-badge" title="Ce terminal est affiché en direct aux invités de la session">
+              <span className="collab-dot-live" /> Partagé
+            </span>
+          )}
           {profiles.length > 0 && (
             <select
               className="terminal-profile-select"

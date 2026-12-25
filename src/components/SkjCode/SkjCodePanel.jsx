@@ -1,9 +1,10 @@
 import React, { useState } from 'react'
 import TerminalPane from '../Terminal/TerminalPane'
 import Icon from '../common/Icon'
+import '../Collaboration/CollabMirror.css'
 import './SkjCodePanel.css'
 
-export default function SkjCodePanel({ projectRoot }) {
+export default function SkjCodePanel({ projectRoot, isSharing = false }) {
   const [restartKey, setRestartKey] = useState(0)
 
   const projectName = projectRoot
@@ -17,6 +18,14 @@ export default function SkjCodePanel({ projectRoot }) {
           <span className="skjcode-badge">SKJ</span>
           <span className="skjcode-name">SKJ Code</span>
           {projectName && <span className="skjcode-project">{projectName}</span>}
+          {isSharing && (
+            <span
+              className="collab-shared-badge"
+              title="Les invités voient et utilisent cet agent SKJ Code en direct"
+            >
+              <span className="collab-dot-live" /> Partagé
+            </span>
+          )}
         </div>
         {projectRoot && (
           <div className="skjcode-actions">

@@ -86,8 +86,10 @@ export default function CollaborationModal({ type, code, initialCode, onClose, o
                 {copied === 'link' ? 'Lien copié ✓' : "Copier le lien d'invitation"}
               </button>
             </div>
-            <p className="dialog-message dialog-warning" style={{ fontSize: '12px', marginTop: 0 }}>
-              Les nouveaux invités ont un accès lecture seule par défaut. Vous pouvez modifier leurs droits dans Permissions.
+            <p className="dialog-message" style={{ fontSize: '12px', marginTop: 0, marginBottom: 10 }}>
+              Les invités voient votre dossier, votre terminal et votre agent SKJ Code en direct. Ils peuvent écrire dans
+              votre terminal et votre agent (exécuté avec votre configuration). Les modifications de fichiers restent en
+              lecture seule par défaut (réglable dans Permissions).
             </p>
             <div className="dialog-actions">
               <button 
@@ -105,7 +107,8 @@ export default function CollaborationModal({ type, code, initialCode, onClose, o
           <>
             <h2 className="dialog-title">Rejoindre une session</h2>
             <p className="dialog-message">
-              Entrez le code à 8 caractères ou collez le lien d’invitation fourni par l’hôte :
+              Entrez le code à 8 caractères ou collez le lien d’invitation fourni par l’hôte. Vous verrez son dossier,
+              son terminal et son agent SKJ Code en direct, et pourrez écrire dans son terminal et son agent.
             </p>
             <div className="dialog-input-group" style={{ marginTop: '15px', marginBottom: '10px' }}>
               <input

@@ -1,6 +1,15 @@
-export const APP_VERSION = '1.5.1'
+export const APP_VERSION = '1.6.0'
 
 export const WHATS_NEW = [
+  {
+    title: 'Collaboration miroir 1.6.0 — terminal et SKJ Code partagés en direct',
+    items: [
+      'Les invités voient le dossier, les fichiers, le terminal et l’agent SKJ Code de l’hôte exactement comme lui, en temps réel (grille du terminal calée sur celle de l’hôte).',
+      'Ce que les invités tapent dans le terminal ou dans SKJ Code est envoyé directement à l’hôte : l’agent s’exécute avec sa configuration, sans clé API ni installation côté invité.',
+      'Les pointeurs de tous les participants (flèche colorée + pseudo) se déplacent en direct sur toute la fenêtre de l’application, comme sur un écran partagé.',
+      'À la fin de la session, l’invité retrouve automatiquement son propre dossier, ses onglets, son terminal et son agent locaux ; l’hôte retrouve son interface normale.',
+    ],
+  },
   {
     title: 'Correctif 1.5.1 — suivi des curseurs',
     items: [

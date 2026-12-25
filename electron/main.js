@@ -94,6 +94,7 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,        // Required for node-pty in renderer-adjacent processes
+      backgroundThrottling: false, // Collaboration en direct : le miroir (terminal, agent, pointeurs) doit continuer à s'émettre même si la fenêtre de l'hôte est en arrière-plan
     },
     icon: path.join(__dirname, '../assets/icon.png'),
     show: true,            // Force show window immediately
